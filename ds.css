@@ -213,3 +213,6 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .meter .mb i.on{background:var(--ink)} .meter .mb i.q2{background:var(--ink-2)} .meter .mb i.q1{background:var(--r-no)}
 .meter .mv{font-weight:700;font-size:13px}
 .sizekey{display:inline-flex;align-items:center;gap:4px}.sizekey i{display:inline-block;border-radius:50%;background:var(--ink-2)}
+.youchip{position:absolute;z-index:500;top:12px;left:50%;transform:translateX(-50%);background:var(--bg);color:var(--ink);border:2px solid var(--brand);padding:6px 12px;border-radius:999px;font:700 14px var(--font);box-shadow:var(--shadow);white-space:nowrap;display:flex;align-items:center;gap:8px;pointer-events:none}
+.youchip .dot{width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid #16191d}
+.toprow{display:flex;justify-content:space-between;align-items:center;gap:8px}

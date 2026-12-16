@@ -23,6 +23,7 @@
     <div class="pad">
       <h1 id="h1" style="font-size:clamp(26px,3.4vw,34px)">Explore the map</h1>
       <p class="muted">Every school district and attendance zone in one place. Turn layers on and off, then click a zone or a school for details. Looking for your own options? <a href="index.html">Start with your address</a>.</p>
+      <div id="you"></div>
       <div id="info" class="card" style="margin-bottom:20px" aria-live="polite"></div>
       <div class="grp"><h3>Boundaries</h3>
         <label class="toggle"><input type="checkbox" id="t-dist" checked> School districts (32)</label>
@@ -46,6 +47,7 @@
   <section class="mapbox" aria-label="Map">
     <div id="map" class="map"><div class="loading" id="prog">Loading map data…</div></div>
     <div class="legend" id="legend" hidden></div>
+    <div class="youchip" id="youchip" hidden></div>
   </section>
 </main>
 <div id="ftr"></div>
@@ -76,7 +78,28 @@ function init(){
   draw();
   // phones: details open as a bottom card, and the map starts around your saved home
   new MutationObserver(()=>{ if(NS.isPhone()&&$('info').innerHTML.trim()) NS.sheet($('info').innerHTML); }).observe($('info'),{childList:true,subtree:true});
-  if(NS.isPhone()){ try{ const h=JSON.parse(localStorage.getItem('ns-home')||'null'); if(h&&h.c) map.setView([h.c[1],h.c[0]],13,{animate:false}); }catch(e){} }
+  showHome();
+}
+// where you live: pin, your district and zones outlined, and a summary card
+function showHome(){
+  let h=null; try{ h=JSON.parse(localStorage.getItem('ns-home')||'null'); }catch(e){}
+  if(!h||!h.c){ $('you').innerHTML=`<div class="card tint" style="margin-bottom:12px"><p style="margin:0" class="small"><b>Where do you live?</b> <a href="index.html">Set your address</a> to see your home, district and zones on this map.</p></div>`; return; }
+  const ctx=NS.locate(h.c[0],h.c[1]); if(!ctx.inCity) return;
+  map.createPane('home').style.zIndex=440; map.createPane('mine').style.zIndex=360;
+  const d=NS.data.districts.features.find(f=>+f.properties.district===ctx.district);
+  if(d) L.geoJSON(d,{pane:'mine',interactive:false,style:{fillColor:P.brand,fillOpacity:.06,color:P.brand,weight:4}}).addTo(map);
+  const lc={es:'K',ms:'MS',hs:'HS'};
+  ['hs','ms','es'].forEach(k=>(ctx.zones[k]||[]).forEach(z=>L.geoJSON(z,{pane:'mine',interactive:false,style:{fill:k==='es',fillColor:NS.levelColor(P,lc[k]),fillOpacity:.12,color:NS.levelColor(P,lc[k]),weight:k==='es'?3.5:2.5,dashArray:k==='es'?null:'8 5'}}).addTo(map)));
+  L.marker([h.c[1],h.c[0]],{icon:NS.pinIcon(),pane:'home',keyboard:false}).bindTooltip('Your home').addTo(map);
+  const nm=k=>{const ds=(ctx.zoned[k]||[]).filter(x=>NS.byDbn[x]); return ds.length?ds.map(x=>`<a href="school.html#${x}">${NS.esc(NS.byDbn[x].properties.name)}</a>`).join(' or '):'<span class="muted">none</span>';};
+  $('you').innerHTML=`<div class="card tint" style="margin-bottom:12px"><div class="toprow"><h2 style="margin:0;font-size:18px">Your home · District ${ctx.district??'—'}</h2><button class="linkbtn" id="gohome" type="button">Show on map</button></div>
+    <p class="small muted" style="margin:2px 0 8px">${NS.esc(ctx.nta||'')}. Your district has a thick blue outline; your zones are outlined in their level colour.</p>
+    <dl class="kv small" style="margin:0"><dt>Elementary</dt><dd>${nm('es')}</dd><dt>Middle</dt><dd>${nm('ms')}</dd><dt>High</dt><dd>${nm('hs')}</dd></dl>
+    <p class="small" style="margin:8px 0 0"><a href="index.html">Change address</a></p></div>`;
+  const go=()=>map.setView([h.c[1],h.c[0]],14,{animate:false});
+  $('gohome').onclick=()=>{ go(); if(NS.isPhone()) document.querySelector('.mapbox').scrollIntoView({behavior:'smooth'}); };
+  const chip=$('youchip'); chip.hidden=false; chip.innerHTML=`<span class="dot"></span>You live in District ${ctx.district??'—'}`;
+  go();
 }
 
 function colorFor(s){
