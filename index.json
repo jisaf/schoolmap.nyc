@@ -1,0 +1,162 @@
+{
+ "name": "NYC public schools: unified static data layer",
+ "version": "0.1.0",
+ "generated": "2026-12-16",
+ "description": "Static GeoJSON/JSON describing every NYC public school site, its programs, admissions priority groups, attendance zones (elementary, middle, high) and community school districts. Designed to be read by people's tools and by AI agents with plain HTTP GET; no server, no keys.",
+ "coverage": {
+  "school_year": "2026-27 admissions (MySchools directory)",
+  "zones_year": "2024-25 (NYC Open Data)",
+  "schools": 8567,
+  "schools_by_level": {
+   "HS": 477,
+   "MS": 506,
+   "PK": 2502,
+   "K": 808,
+   "GT": 136,
+   "3K": 7178
+  },
+  "programs_by_level": {
+   "HS": 972,
+   "PK": 2779,
+   "GT": 128,
+   "3K": 8425,
+   "K": 1096,
+   "MS": 783
+  }
+ },
+ "files": {
+  "data/schools.json": {
+   "type": "FeatureCollection<Point>",
+   "count": 8567,
+   "id": "properties.dbn",
+   "fields": {
+    "dbn": "NYC school code (district+borough+number), e.g. 30Q429",
+    "name": "School name",
+    "borough": "Manhattan|Bronx|Brooklyn|Queens|Staten Island",
+    "district": "Community school district 1-32 (75/79/84 = citywide/special)",
+    "address": "Street address",
+    "levels": "Admissions processes the school takes part in: 3K, PK, K, GT (gifted & talented), MS, HS",
+    "zoned": "Map of zone layer (es|ms|hs) -> zone_ids where this school is the zoned school. Empty = no attendance zone of its own",
+    "reach": "Per level: widest = widest geographic group admitted; top = highest-priority geographic group (zone|district|borough|city)",
+    "program_count": "Number of programs",
+    "myschools_id": "Id in the MySchools directory"
+   }
+  },
+  "data/programs/{level}.json": {
+   "type": "object: dbn -> Program[]",
+   "levels": [
+    "3K",
+    "PK",
+    "K",
+    "GT",
+    "MS",
+    "HS"
+   ],
+   "fields": {
+    "code": "Program code",
+    "name": "Program name",
+    "level": "Admissions process",
+    "method": "Admissions method, e.g. Zoned, Screened, Open, Ed. Opt., Test",
+    "groups": "Ordered priority groups. Lower order = offered first",
+    "groups[].tier": "zone | district | borough | city: the geography the group requires",
+    "groups[].conditions": "Optional extra requirements: sibling, continuing, feeder, income, ell, disability, staff, part-district, other",
+    "groups[].districts": "Districts named by the group (else the school's own)",
+    "groups[].boroughs": "Boroughs named by the group (else the school's own)",
+    "groups[].zone_dbns": "For zone groups that point at another school's zone (e.g. M.S. 429 -> I.S. 125's zone)",
+    "groups[].odds": "Last year's outcome for general-education applicants in that group, as published",
+    "seats": "General-education seats last year",
+    "applicants": "Applicants last year",
+    "apps_per_seat": "Applicants per seat last year",
+    "interests": "HS interest areas"
+   }
+  },
+  "data/zones-es.json": {
+   "type": "FeatureCollection<Polygon>",
+   "count": 770,
+   "fields": {
+    "zone_id": "Stable id within this release",
+    "dbns": "Zoned school(s); more than one = shared or split zone",
+    "kind": "zoned | choice | no-zoned-school | park",
+    "district": "District the zone sits in",
+    "remarks": "Official note, e.g. grade splits or 'zoned to IS 223, located in District 20'"
+   }
+  },
+  "data/zones-ms.json": {
+   "type": "FeatureCollection<Polygon>",
+   "count": 279,
+   "fields": "same as zones-es"
+  },
+  "data/zones-hs.json": {
+   "type": "FeatureCollection<Polygon>",
+   "count": 78,
+   "fields": "same as zones-es; most of the city is 'Citywide High School Choice'"
+  },
+  "data/districts.json": {
+   "type": "FeatureCollection<Polygon>",
+   "count": 33,
+   "fields": {
+    "district": "1-32"
+   }
+  },
+  "data/boroughs.json": {
+   "type": "FeatureCollection<Polygon>",
+   "fields": {
+    "boroname": "Borough"
+   }
+  },
+  "data/neighborhoods.json": {
+   "type": "FeatureCollection<Polygon>",
+   "fields": {
+    "ntaname": "2020 Neighborhood Tabulation Area name",
+    "ntatype": "0 = residential"
+   }
+  }
+ },
+ "recipes": {
+  "what_can_i_apply_to": [
+   "Geocode the home address to lon/lat (e.g. NYC GeoSearch https://geosearch.planninglabs.nyc/v2/search?text=...).",
+   "Point-in-polygon against districts, boroughs and zones-{es,ms,hs} to get district, borough and zoned dbns per level.",
+   "For each program at the level, walk groups in order; the first group whose tier matches the home location and that has no conditions is the family's standing. zone matches if any of (zone_dbns or [school dbn]) is a zoned dbn for the level's zone layer (3K/PK/K/GT->es, MS->ms, HS->hs).",
+   "Groups with conditions (sibling etc.) are upgrades the family may also qualify for; ask before assuming."
+  ],
+  "is_school_zoned": "schools.geojson properties.zoned is empty -> no attendance zone of its own (e.g. 30Q429).",
+  "who_gets_in": "Read programs/{level}.json[dbn][].groups in order; odds gives last year's result per group."
+ },
+ "sources": [
+  {
+   "name": "NYC Public Schools MySchools directory",
+   "url": "https://www.myschools.nyc/en/schools/",
+   "note": "Programs, priority groups, demand. Public JSON used by the directory."
+  },
+  {
+   "name": "School Zones 2024-2025 (Elementary)",
+   "url": "https://data.cityofnewyork.us/d/cmjf-yawu"
+  },
+  {
+   "name": "School Zones 2024-2025 (Middle)",
+   "url": "https://data.cityofnewyork.us/d/t26j-jbq7"
+  },
+  {
+   "name": "School Zones 2024-2025 (High)",
+   "url": "https://data.cityofnewyork.us/d/ruu9-egea"
+  },
+  {
+   "name": "School Districts",
+   "url": "https://data.cityofnewyork.us/d/8ugf-3d8u"
+  },
+  {
+   "name": "Borough Boundaries",
+   "url": "https://data.cityofnewyork.us/d/gthc-hcne"
+  },
+  {
+   "name": "2020 Neighborhood Tabulation Areas",
+   "url": "https://data.cityofnewyork.us/d/9nt8-h7nd"
+  }
+ ],
+ "caveats": [
+  "Not an official NYCPS product. Always confirm on MySchools before applying.",
+  "Zones are the 2024-25 release; programs are the 2026-27 directory. Zones can change year to year.",
+  "Priority-group geography is parsed from published text; unusual groups are tagged conditions:['other'].",
+  "Geometries are simplified for the web (about 30 m tolerance); addresses near a boundary should be checked with the DOE's own zone lookup."
+ ]
+}

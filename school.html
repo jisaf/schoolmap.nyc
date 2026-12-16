@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School admissions priorities · NYC School Map</title>
+<meta name="claude:search" content="Admissions priorities for one NYC public school: the ordered priority groups for each program, last year's outcomes and demand, and a map of the zone, district and borough each group covers.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='7' fill='%231f47b8'/%3E%3Cpath d='M6 17.5 13 7l7 10.5' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='13' cy='17.5' r='2.4' fill='%23ffc72c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="ds.css">
+<style>
+.prog{border-top:1px solid var(--line);padding-top:18px;margin-top:18px}
+.ladder li .lab{font-weight:600}
+.ladder li .odds{font-size:14px;color:var(--ink-2)}
+.ladder li .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.ex{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.demand{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px;margin:10px 0}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<main class="split" id="main">
+  <section class="panel" aria-labelledby="h1">
+    <div class="pad">
+      <p class="small" style="margin:0 0 10px"><a href="index.html">← Back to your results</a></p>
+      <div class="field" style="position:relative">
+        <label for="q">Look up another school</label>
+        <input id="q" class="input" placeholder="e.g. M.S. 429, or 30Q429" autocomplete="off">
+        <ul id="sugg" class="suggest" hidden></ul>
+      </div>
+            <div id="out" aria-live="polite" style="margin-top:8px"></div>
+    </div>
+  </section>
+  <section class="mapbox" aria-label="Map of priority areas">
+    <div id="map" class="map"><div class="loading" id="prog">Loading map data…</div></div>
+    <div class="legend" id="legend" hidden></div>
+  </section>
+</main>
+<div id="ftr"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.L||document.write('<script src="vendor/leaflet.js"><\/script>')</script>
+<script src="core.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+$('hdr').innerHTML=NS.header(''); $('ftr').innerHTML=NS.footer();
+const EX=[['30Q429','M.S. 429 (unzoned, zone priority)'],['15K051','M.S. 51 (district)'],['02M158','P.S. 158 (zoned K)'],['02M475','Stuyvesant HS (test)'],['13K430','Brooklyn Tech HS']];
+let map,P,lay={},home=null,ctx=null,placed=false;
+NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs'],(d,n)=>{$('prog').textContent=`Loading map data… ${d} of ${n}`}).then(()=>NS.loadPrograms(['3K','PK','K','MS','HS','GT'])).then(init);
+
+function init(){
+  $('prog').remove(); map=NS.makeMap('map'); P=map._ns.P;
+  lay.boro=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-borough'],fillOpacity:.06,color:P['r-borough'],weight:2,dashArray:'2 5'}}).addTo(map);
+  lay.dist=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-district'],fillOpacity:.1,color:P['r-district'],weight:2.5}}).addTo(map);
+  lay.shared=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-zone'],fillOpacity:.1,color:P['r-zone'],weight:1.5,dashArray:'5 4'}}).addTo(map);
+  lay.zone=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-zone'],fillOpacity:.28,color:P['r-zone'],weight:2.5}}).addTo(map);
+  map.createPane('home').style.zIndex=410;
+  lay.pt=L.layerGroup().addTo(map);
+  NS.searchBox($('q'),$('sugg'),it=>{ if(it.dbn) location.hash=it.dbn; });
+  try{const s=JSON.parse(localStorage.getItem('ns-home')||'null'); if(s){home=s.c; ctx=NS.locate(home[0],home[1]);}}catch(e){}
+  addEventListener('hashchange',route); route();
+}
+function route(){ const d=location.hash.slice(1); if(NS.byDbn[d]) show(NS.byDbn[d]); else empty(); }
+function empty(){ $('out').innerHTML=`<h1 style="font-size:clamp(26px,3.4vw,34px)">Who gets into a school?</h1><p class="muted">Search for any NYC public school to see the order in which applicants get offers, and where each priority group lives on the map.</p>`; $('legend').hidden=true; }
+
+function show(f){
+  const s=f.properties, ps=NS.programsFor(s.dbn);
+  const zoneSet=new Set(), tiers=new Set();
+  ps.forEach(p=>p.groups.forEach(g=>{tiers.add(g.tier); if(g.tier==='zone'){ (g.zone_dbns||[s.dbn]).forEach(d=>zoneSet.add(NS.LEVELS[p.level].zone+'|'+d)); }}));
+  // map layers
+  lay.zone.clearLayers(); lay.shared.clearLayers(); lay.dist.clearLayers(); lay.boro.clearLayers(); lay.pt.clearLayers();
+  const zinfo=[];
+  zoneSet.forEach(k=>{const [zk,d]=k.split('|'); NS.data['zones_'+zk].features.filter(z=>z.properties.dbns.includes(d)).forEach(z=>{
+    const sh=z.properties.dbns.length>1; (sh?lay.shared:lay.zone).addData(z);
+    const c=NS.center(z), n=NS.hit(NS.data.neighborhoods,c[0],c[1])[0];
+    zinfo.push({sh,d,remarks:z.properties.remarks,where:n?n.properties.ntaname:'',others:z.properties.dbns.filter(x=>x!==d)});});});
+  { const seen=new Set(); for(let i=zinfo.length-1;i>=0;i--){const k=[zinfo[i].sh,zinfo[i].d,zinfo[i].where,zinfo[i].remarks].join('|'); if(seen.has(k)) zinfo.splice(i,1); else seen.add(k);} }
+  zinfo.sort((a,b)=>a.sh-b.sh);
+  const dists=new Set(); ps.forEach(p=>p.groups.forEach(g=>{if(g.tier==='district')(g.districts||[s.district]).forEach(x=>dists.add(x))}));
+  NS.data.districts.features.filter(x=>dists.has(+x.properties.district)).forEach(x=>lay.dist.addData(x));
+  const boros=new Set(); ps.forEach(p=>p.groups.forEach(g=>{if(g.tier==='borough')(g.boroughs||[s.borough]).forEach(x=>boros.add(x))}));
+  NS.data.boroughs.features.filter(x=>boros.has(x.properties.boroname)).forEach(x=>lay.boro.addData(x));
+  const c=f.geometry.coordinates;
+  L.circleMarker([c[1],c[0]],{pane:'pts',radius:10,color:P.bg,weight:3,fillColor:P.ink,fillOpacity:1}).bindTooltip(NS.esc(s.name),{permanent:true,direction:'top',offset:[0,-8]}).addTo(lay.pt);
+  if(home) L.marker([home[1],home[0]],{icon:NS.pinIcon(),pane:'home',keyboard:false}).bindTooltip('Your home').addTo(lay.pt);
+  // keep zoom steady: first view uses the zoom you were at (or 14); later schools only pan if off screen
+  const ll=L.latLng(c[1],c[0]);
+  if(!placed){ map.setView(ll,NS.lastZoom(14),{animate:false}); placed=true; }
+  else if(!map.getBounds().pad(-.1).contains(ll)) map.panTo(ll,{animate:true,duration:.4});
+  const lg=$('legend'); lg.hidden=false;
+  lg.innerHTML='<b>Who has priority, by area</b>'+[['zone','Zone',lay.zone],['zone','Shared zone (dashed)',lay.shared],['district','District',lay.dist],['borough','Borough',lay.boro]].filter(x=>x[2].getLayers().length).map(([t,n])=>`<div class="k">${NS.reachBadge(t,n)}</div>`).join('')+(tiers.has('city')?`<div class="k">${NS.reachBadge('city','Rest of NYC')}</div>`:'');
+
+  $('out').innerHTML=`<h1 style="font-size:clamp(26px,3.2vw,32px)">${NS.esc(s.name)}</h1>
+   <p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
+   <div style="display:flex;gap:6px;flex-wrap:wrap">${s.levels.map(NS.levelBadge).join('')}</div>
+   ${zinfo.length?`<div class="card tint" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:16px">Zone priority areas</h3><ul style="margin:0;padding-inline-start:18px;font-size:15px">${zinfo.map(z=>`<li>${z.sh?`Shared zone${z.where?' in '+NS.esc(z.where):''}: families choose ${z.others.length?'between this school and '+z.others.map(x=>NS.esc(NS.byDbn[x]?NS.byDbn[x].properties.name:x)).join(', '):''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`:`${z.d===s.dbn?'Main zone':'Zone of '+NS.esc(NS.byDbn[z.d]?NS.byDbn[z.d].properties.name:z.d)}${z.where?' ('+NS.esc(z.where)+')':''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`}</li>`).join('')}</ul></div>`:''}
+   ${Object.keys(s.zoned||{}).length?'':`<div class="note" style="margin-top:12px">This school has <b>no attendance zone of its own</b>. Who gets in depends on the priority groups below.</div>`}
+   ${home?`<p class="small" style="margin-top:12px">Showing where <b>your saved home</b> (${NS.esc(ctx.nta||'')}, District ${ctx.district}) falls on each ladder.</p>`:`<p class="small muted" style="margin-top:12px"><a href="index.html">Add where you live</a> to see where you stand on each list.</p>`}
+   ${ps.length?ps.map(p=>prog(p,s)).join(''):'<p>No programs listed in this year’s directory.</p>'}
+   <p style="margin-top:20px"><a class="btn primary" href="https://www.myschools.nyc/en/schools/">Find it on MySchools</a></p>`;
+  document.title=s.name+' · Admissions priorities · NYC School Map';
+}
+function prog(p,s){
+  const st=ctx?NS.standing(p,s,ctx):null;
+  const dem=p.seats?`<div class="demand"><div class="bar" role="img" aria-label="${p.applicants||0} applicants for ${p.seats} seats"><i style="width:${Math.min(100,100*p.seats/Math.max(p.seats,p.applicants||0))}%"></i></div><span>${p.seats} seats · ${p.applicants??'?'} applied</span></div>`:'';
+  return `<div class="prog"><div>${NS.levelBadge(p.level)}</div><h3 style="margin-top:8px">${NS.esc(p.name)}</h3>
+  <p class="small muted" style="margin:0">${NS.esc(p.method||'')}${p.method_desc?' — '+NS.esc(p.method_desc):''}</p>${dem}
+  ${p.groups[0]&&p.groups[0].basis==='general-rule'?'<div class="note small" style="margin:8px 0">MySchools doesn’t list program-specific priority groups for 3-K and Pre-K. This is the standard order for this type of program.</div>':''}
+  ${st&&st.order?`<p class="small" style="margin:10px 0 0"><b>Your place: group ${st.order} of ${st.of}.</b> ${st.order===1?'You’re in the first group to get offers.':`${st.order-1} group${st.order>2?'s':''} get${st.order>2?'':'s'} offers before you.`}</p>`:''}
+  ${p.groups.length?`<ol class="ladder">${p.groups.map(g=>{
+    const you=st&&st.group===g, out=st&&st.order&&g.order>st.order;
+    return `<li class="${you?'you':out?'out':''}"${you?' aria-current="true"':''}><div>${you?'<span class="youtag">You are here</span>':''}<div class="lab">${NS.esc(g.label)}</div>
+    <div class="tags">${g.conditions?`<span class="small muted">Only if ${NS.esc(g.conditions.map(c=>NS.COND[c]).join(' and '))}</span>`:NS.reachBadge(g.tier,{zone:'Zone',district:'District',borough:'Borough',city:'Citywide'}[g.tier])}</div>
+    ${g.odds?`<div class="odds">${NS.esc(g.odds)}</div>`:''}</div></li>`}).join('')}</ol>`:'<p class="small">No priority groups. All applicants are considered equally.</p>'}
+  ${st&&st.tier==='no'?`<div class="note warn">Your saved home isn’t in any priority group for this program.</div>`:''}</div>`;
+}
+NS.onTheme(()=>location.reload());
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# NYC public schools: unified static data layer
+
+> Static files that join NYC school sites, admissions programs and priority groups with attendance zones and districts. Read index.json first; it documents every file, field and the lookup recipe.
+
+- [index.json](index.json): manifest, schema, recipes, sources, caveats
+- [data/schools.json](data/schools.json): 8567 school sites (points), keyed by dbn
+- [data/programs/HS.json](data/programs/HS.json), MS, K, PK, 3K, GT: programs and ordered priority groups per school
+- [data/zones-es.json](data/zones-es.json), zones-ms, zones-hs: attendance zones
+- [data/districts.json](data/districts.json): 32 community school districts
+
+Recipe: geocode address -> point-in-polygon on districts and zones -> walk each program's groups in order; first unconditional group whose tier (zone/district/borough/city) matches is the family's priority.
+Not official. Confirm on https://www.myschools.nyc before applying.

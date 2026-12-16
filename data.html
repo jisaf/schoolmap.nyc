@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About the data · NYC School Map</title>
+<meta name="claude:search" content="Sources and caveats for an independent NYC public schools map, plus documentation for its static JSON and GeoJSON data files for developers and AI agents, with a live example lookup.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='7' fill='%231f47b8'/%3E%3Cpath d='M6 17.5 13 7l7 10.5' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='13' cy='17.5' r='2.4' fill='%23ffc72c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="ds.css">
+<style>
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;margin:24px 0 56px}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{text-align:start;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--ink-2)}
+pre{max-height:520px}
+.copy{float:right}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<main class="wrap" id="main">
+  <h1 style="margin-top:32px">About the data</h1>
+  <p style="font-size:18px">NYC publishes school zones, districts and admissions rules in different places. This site joins them so a family can see their options in one view. It is independent and not run by NYC Public Schools.</p>
+  <div class="cols">
+    <section>
+      <h2>Where it comes from</h2>
+      <dl class="kv" style="gap:10px 18px">
+        <dt>Schools and programs</dt><dd><a href="https://www.myschools.nyc/en/schools/">MySchools directory</a>, 2026-27 admissions. Includes each program’s priority groups in order and last year’s results.</dd>
+        <dt>Attendance zones</dt><dd>NYC Open Data school zones 2024-25: <a href="https://data.cityofnewyork.us/d/cmjf-yawu">elementary</a>, <a href="https://data.cityofnewyork.us/d/t26j-jbq7">middle</a>, <a href="https://data.cityofnewyork.us/d/ruu9-egea">high</a>.</dd>
+        <dt>Districts and places</dt><dd>NYC Open Data <a href="https://data.cityofnewyork.us/d/8ugf-3d8u">school districts</a>, <a href="https://data.cityofnewyork.us/d/gthc-hcne">borough boundaries</a> and <a href="https://data.cityofnewyork.us/d/9nt8-h7nd">2020 neighborhoods</a>.</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>What to keep in mind</h2>
+      <ul>
+        <li>Zones can change each year. Check your address with MySchools or your district’s Family Welcome Center.</li>
+        <li>Boundaries are simplified for the web. If you live on a border street, confirm your zone officially.</li>
+        <li>For 3-K and Pre-K, MySchools doesn’t list priority groups program by program. We show the standard order for that type of program.</li>
+        <li>Home-based child care locations are shown at block level, without unit numbers.</li>
+        <li>Priority groups are written as text by schools. We sort them into zone, district, borough and citywide; unusual ones are shown as written.</li>
+      </ul>
+    </section>
+  </div>
+  <h2 id="developers" style="border-top:1px solid var(--line);padding-top:32px">For developers and AI agents</h2>
+  <p style="font-size:18px">Everything on this site runs on static JSON and GeoJSON files. There’s no server and no API key: any app or agent can read them with plain GET requests. Start at <a href="index.json">index.json</a> or <a href="llms.txt">llms.txt</a>.</p>
+  <div class="cols">
+    <section>
+      <h2>Files</h2>
+      <table class="stack"><thead><tr><th>File</th><th>What's in it</th><th>Size</th></tr></thead><tbody id="files"></tbody></table>
+      <h2 style="margin-top:32px">How an agent answers “what can we apply to?”</h2>
+      <ol>
+        <li>Geocode the address to a point (NYC GeoSearch is free and keyless).</li>
+        <li>Point-in-polygon against <code>districts</code>, <code>boroughs</code> and <code>zones-es/ms/hs</code>.</li>
+        <li>For each program at the level, walk <code>groups</code> in order. The first group with no <code>conditions</code> whose <code>tier</code> matches the home is the family’s standing.</li>
+        <li>Mention conditional groups (siblings, current students) as possible upgrades.</li>
+      </ol>
+      <pre id="code"></pre>
+    </section>
+    <section>
+      <h2>Try it</h2>
+      <div class="field" style="position:relative"><label for="q">Neighborhood or school</label>
+        <input id="q" class="input" placeholder="e.g. Astoria" autocomplete="off"><ul id="sugg" class="suggest" hidden></ul></div>
+      <div class="seg" role="group" aria-label="Level" id="lv"></div>
+      <p class="small muted" style="margin-top:10px">The answer computed from the static files for one place, as an agent would return it.</p>
+      <button class="btn sm copy" id="cp">Copy</button>
+      <pre id="ans" aria-live="polite">Pick a place.</pre>
+    </section>
+  </div>
+</main>
+<div id="ftr"></div>
+<script src="core.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+$('hdr').innerHTML=NS.header('data.html'); $('ftr').innerHTML=NS.footer();
+let level='MS',ctx=null;
+const FILES=[['index.json','Manifest: schema, recipes, sources, caveats'],['llms.txt','Short guide for language models'],['data/schools.json','Every school site as a point, with levels, district, zone ids, reach'],['data/programs/{level}.json','Programs and ordered priority groups, per level (3K, PK, K, GT, MS, HS)'],['data/zones-es.json','Elementary attendance zones'],['data/zones-ms.json','Middle school zones'],['data/zones-hs.json','High school zones (mostly citywide choice)'],['data/districts.json','32 community school districts'],['data/neighborhoods.json','Neighborhood names for search']];
+fetch('index.json').then(r=>r.json()).then(m=>{
+  $('files').innerHTML=FILES.map(([f,d])=>{const c=(m.files[f]||{}).count;return `<tr><td><a href="${f.includes('{')?'data/programs/HS.json':f}"><code>${f}</code></a></td><td>${d}</td><td>${c?c+' items':''}</td></tr>`}).join('');
+});
+$('code').textContent=`const base = 'https://<your-site>/';
+const [districts, zonesMS, schools, ms] = await Promise.all(
+  ['data/districts.json','data/zones-ms.json','data/schools.json','data/programs/MS.json']
+    .map(f => fetch(base + f).then(r => r.json())));
+// 1. which district + middle-school zone contains [lng, lat]?
+// 2. for each school with MS programs, first matching unconditional group:
+for (const g of program.groups) {
+  if (g.conditions) continue;
+  if (g.tier === 'city' || (g.tier === 'district' && (g.districts ?? [school.district]).includes(myDistrict))
+      || (g.tier === 'zone' && (g.zone_dbns ?? [school.dbn]).some(d => myZonedDbns.includes(d)))) {
+    return { priority: g.order, of: program.groups.length, tier: g.tier, odds: g.odds };
+  }
+}`;
+const LV=['3K','PK','K','MS','HS'];
+$('lv').innerHTML=LV.map(l=>`<button data-l="${l}" aria-pressed="${l===level}">${NS.LEVELS[l].label}</button>`).join('');
+$('lv').onclick=e=>{const b=e.target.closest('button');if(!b)return;level=b.dataset.l;$('lv').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));answer()};
+NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs']).then(()=>{
+  NS.searchBox($('q'),$('sugg'),it=>{ctx=NS.locate(it.center[0],it.center[1]);answer()});
+});
+async function answer(){
+  if(!ctx) return; await NS.loadPrograms([level]);
+  const res=[];
+  for(const f of NS.data.schools.features){const s=f.properties; for(const p of NS.programsFor(s.dbn,level)){const st=NS.standing(p,s,ctx); if(st.tier==='no')continue;
+    res.push({dbn:s.dbn,school:s.name,program:p.name,tier:st.tier,priority_group:st.order,of:st.of,odds:st.odds||undefined,miles:+NS.dist([ctx.lng,ctx.lat],f.geometry.coordinates).toFixed(2)})}}
+  const R=['zone','district','borough','city'];
+  res.sort((a,b)=>R.indexOf(a.tier)-R.indexOf(b.tier)||a.miles-b.miles);
+  const out={query:{lng:+ctx.lng.toFixed(5),lat:+ctx.lat.toFixed(5),level},
+    location:{borough:ctx.borough,district:ctx.district,neighborhood:ctx.nta,zoned:{es:ctx.zoned.es,ms:ctx.zoned.ms,hs:ctx.zoned.hs}},
+    counts:Object.fromEntries(R.map(t=>[t,res.filter(r=>r.tier===t).length])),
+    top_results:res.slice(0,8)};
+  $('ans').textContent=JSON.stringify(out,null,2);
+}
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('ans').textContent);$('cp').textContent='Copied'}catch(e){$('cp').textContent='Copy blocked'}};
+}
+</script>
+</body>
+</html>

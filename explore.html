@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore the map · NYC School Map</title>
+<meta name="claude:search" content="Layer explorer for NYC public schools: toggle school districts, elementary, middle and high school attendance zones, and school points coloured by level or by who gets top admissions priority. Click any zone or school for details.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='7' fill='%231f47b8'/%3E%3Cpath d='M6 17.5 13 7l7 10.5' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='13' cy='17.5' r='2.4' fill='%23ffc72c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="ds.css">
+<style>
+.grp{margin:0 0 20px}
+.grp h3{font-size:14px;color:var(--ink-2);font-weight:700;margin-bottom:6px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;margin-inline-end:2px;vertical-align:-2px}
+#info:empty{display:none}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<main class="split" id="main">
+  <section class="panel" aria-labelledby="h1">
+    <div class="pad">
+      <h1 id="h1" style="font-size:clamp(26px,3.4vw,34px)">Explore the map</h1>
+      <p class="muted">Every school district and attendance zone in one place. Turn layers on and off, then click a zone or a school for details. Looking for your own options? <a href="index.html">Start with your address</a>.</p>
+      <div id="info" class="card" style="margin-bottom:20px" aria-live="polite"></div>
+      <div class="grp"><h3>Boundaries</h3>
+        <label class="toggle"><input type="checkbox" id="t-dist" checked> School districts (32)</label>
+        <label class="toggle"><input type="checkbox" id="t-es"> <span class="sw" style="background:var(--elem)"></span> Elementary zones</label>
+        <label class="toggle"><input type="checkbox" id="t-ms"> <span class="sw" style="background:var(--middle)"></span> Middle school zones</label>
+        <label class="toggle"><input type="checkbox" id="t-hs"> <span class="sw" style="background:var(--high)"></span> High school zones</label>
+      </div>
+      <div class="grp"><h3>Schools</h3>
+        <div class="seg" role="group" aria-label="Show schools for" id="lv"></div>
+      </div>
+      <div class="grp"><h3>Colour schools by</h3>
+        <div class="seg" role="group" aria-label="Colour schools by" id="by">
+          <button data-b="level" aria-pressed="true">Level</button>
+          <button data-b="top">Who gets top priority</button>
+          <button data-b="widest">How far it's open</button>
+        </div>
+      </div>
+      <p class="small muted">Zones: 2024-25 (NYC Open Data). Schools and priorities: 2026-27 MySchools directory.</p>
+    </div>
+  </section>
+  <section class="mapbox" aria-label="Map">
+    <div id="map" class="map"><div class="loading" id="prog">Loading map data…</div></div>
+    <div class="legend" id="legend" hidden></div>
+  </section>
+</main>
+<div id="ftr"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.L||document.write('<script src="vendor/leaflet.js"><\/script>')</script>
+<script src="core.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+$('hdr').innerHTML=NS.header('explore.html'); $('ftr').innerHTML=NS.footer();
+let map,P,L_={},lv='ALL',by='level';
+const LVS=['ALL','3K','PK','K','MS','HS'];
+$('lv').innerHTML=LVS.map(l=>`<button data-l="${l}" aria-pressed="${l===lv}">${l==='ALL'?'All':NS.LEVELS[l].label}</button>`).join('');
+NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs'],(d,n)=>{$('prog').textContent=`Loading map data… ${d} of ${n}`}).then(()=>NS.loadPrograms(['K','MS','HS','PK','3K'])).then(init);
+
+function init(){
+  $('prog').remove(); map=NS.makeMap('map',{neighborhoodLines:false}); P=map._ns.P;
+  L_.dist=L.geoJSON(NS.data.districts,{pane:'lines',style:{fill:true,fillOpacity:0,color:P.ink,weight:1.6,opacity:.55},
+    onEachFeature:(f,l)=>{l.on('click',e=>{L.DomEvent.stop(e);showDistrict(f)})}});
+  NS.data.districts.features.forEach(f=>{const c=NS.center(f);L_.dist.addLayer(L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng([c[1],c[0]]).setContent('District '+f.properties.district))});
+  const zl=(k,c)=>L.geoJSON(NS.data['zones_'+k],{pane:'zones',style:f=>({fillColor:c,fillOpacity:f.properties.dbns.length?.13:.04,color:c,weight:1.2,dashArray:f.properties.dbns.length?null:'3 4'}),
+    onEachFeature:(f,l)=>l.on('click',e=>{L.DomEvent.stop(e);showZone(f,k)})});
+  L_.es=zl('es',P.elem); L_.ms=zl('ms',P.middle); L_.hs=zl('hs',P.high);
+  L_.pts=L.layerGroup().addTo(map);
+  for(const k of ['dist','es','ms','hs']){const cb=$('t-'+k); const f=()=>cb.checked?L_[k].addTo(map):L_[k].remove(); cb.onchange=f; f();}
+  $('lv').onclick=e=>{const b=e.target.closest('button');if(!b)return;lv=b.dataset.l;$('lv').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
+  $('by').onclick=e=>{const b=e.target.closest('button');if(!b)return;by=b.dataset.b;$('by').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
+  draw();
+}
+
+function colorFor(s){
+  if(by==='level'){const l=lv==='ALL'?s.levels[s.levels.length-1]:lv;return NS.levelColor(P,l)}
+  const l=lv==='ALL'?s.levels[s.levels.length-1]:lv; const r=s.reach[l]||{};
+  const t=by==='top'?r.top:r.widest;
+  return P['r-'+(t==='zone'?'zone':t==='district'?'district':t==='borough'?'borough':'city')];
+}
+function draw(){
+  L_.pts.clearLayers();
+  const R=['3K','PK','K','GT','MS','HS'], top=s=>Math.max(...s.levels.map(l=>R.indexOf(l)));
+  const fs=NS.data.schools.features.filter(f=>lv==='ALL'||f.properties.levels.includes(lv)).sort((a,b)=>top(a.properties)-top(b.properties));
+  fs.forEach(f=>{const s=f.properties,c=f.geometry.coordinates, small=lv==='ALL'&&top(s)<2;
+    L.circleMarker([c[1],c[0]],{pane:'pts',radius:small?2.2:(lv==='3K'||lv==='PK')?3:4.5,color:P.bg,weight:1,fillColor:colorFor(s),fillOpacity:1})
+     .bindTooltip(NS.esc(s.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);showSchool(f)}).addTo(L_.pts)});
+  const lg=$('legend'); lg.hidden=false;
+  if(by==='level') lg.innerHTML='<b>Level</b>'+['3K','K','MS','HS'].map(l=>`<div class="k"><span class="sw" style="background:${NS.levelColor(P,l)};border-radius:50%"></span>${l==='3K'?'3-K / Pre-K':NS.LEVELS[l].label}</div>`).join('');
+  else lg.innerHTML=`<b>${by==='top'?'Top priority goes to':'Widest group admitted'}</b>`+['zone','district','borough','city'].map(t=>`<div class="k">${NS.reachBadge(t,{zone:'Zone residents',district:'District',borough:'Borough',city:'Anyone in NYC'}[t])}</div>`).join('');
+  lg.innerHTML+=`<div class="k small muted">${fs.length} schools shown</div>`;
+}
+function showSchool(f){
+  const s=f.properties;
+  const lines=s.levels.map(l=>{const r=s.reach[l]||{};const ps=NS.programsFor(s.dbn,l);
+    return `<li class="row"><span>${NS.levelBadge(l)}</span><span class="small muted">${ps.length} program${ps.length===1?'':'s'}</span>
+    <div class="meta">${r.top?`Top priority: ${NS.reachBadge(r.top==='other'?'city':r.top,{zone:'Zone',district:'District',borough:'Borough',city:'Citywide',other:'Special'}[r.top])}`:'No priority groups listed'}</div></li>`}).join('');
+  const z=Object.entries(s.zoned||{}).map(([k,v])=>({es:'Elementary',ms:'Middle',hs:'High'}[k])).join(', ');
+  $('info').innerHTML=`<h3>${NS.esc(s.name)}</h3><p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
+   <p class="small">${z?`Has an attendance zone (${z}).`:'<b>No attendance zone.</b> Admission is by priority group, not by address alone.'}</p>
+   <ul class="list">${lines}</ul><p style="margin:8px 0 0"><a href="school.html#${s.dbn}">Admissions priorities →</a></p>`;
+}
+function showZone(f,k){
+  const p=f.properties, lvl={es:'Elementary',ms:'Middle school',hs:'High school'}[k];
+  $('info').innerHTML=`<h3>${lvl} zone</h3>${p.dbns.length?`<p>Zoned to <b>${p.dbns.map(d=>NS.esc(NS.byDbn[d]?NS.byDbn[d].properties.name:d)).join('</b> or <b>')}</b>.</p>`:`<p><b>No zoned school.</b></p>`}
+   ${p.remarks?`<div class="note small">${NS.esc(p.remarks)}</div>`:''}<p class="small muted" style="margin-top:8px">District ${p.district??'—'}</p>`;
+}
+function showDistrict(f){
+  const d=+f.properties.district, n=NS.data.schools.features.filter(x=>x.properties.district===d);
+  const c=l=>n.filter(x=>x.properties.levels.includes(l)).length;
+  $('info').innerHTML=`<h3>District ${d}</h3><p class="small">Community School District ${d} has ${n.length} schools in the directory.</p>
+   <dl class="kv"><dt>3-K / Pre-K</dt><dd>${c('3K')+c('PK')}</dd><dt>Kindergarten</dt><dd>${c('K')}</dd><dt>Middle</dt><dd>${c('MS')}</dd><dt>High</dt><dd>${c('HS')}</dd></dl>
+   <p class="small muted" style="margin-top:8px">Your district matters most for elementary and middle school priority. High school is mostly citywide.</p>`;
+}
+NS.onTheme(()=>location.reload());
+}
+</script>
+</body>
+</html>

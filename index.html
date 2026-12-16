@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC School Map: find the public schools your child can apply to</title>
+<meta name="claude:search" content="Find the NYC public schools your child can apply to. Choose 3-K, Pre-K, kindergarten, middle or high school, set where you live, and see your zoned schools, your district and every program grouped by how much admissions priority your address gets, on a map.">
+<meta name="description" content="See your zoned schools, your school district and every NYC public school program you can apply to, grouped by how much priority your address gets. 3-K to high school.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='7' fill='%231f47b8'/%3E%3Cpath d='M6 17.5 13 7l7 10.5' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3Ccircle cx='13' cy='17.5' r='2.4' fill='%23ffc72c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="ds.css">
+<style>
+.stagegrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 18px}
+.stg{all:unset;box-sizing:border-box;cursor:pointer;border-radius:var(--r);padding:12px 14px;min-height:64px;border:2px solid transparent;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.stg b{font-size:16px}.stg span{font-size:13px;color:var(--ink-2)}
+.stg:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.stg[aria-pressed=true]{border-color:var(--ink)}
+.stg.early{background:var(--early-soft)}.stg.elem{background:var(--elem-soft)}.stg.middle{background:var(--middle-soft)}.stg.high{background:var(--high-soft)}
+.compact .stagegrid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.compact .stg{min-height:40px;padding:6px 14px;border-radius:999px}
+.compact .stg span{display:none}.compact .stg b{font-size:14px}
+.compact #qhint{display:none}
+.where{font-size:15px;color:var(--ink-2);margin:2px 0 0}
+.zonegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.zonegrid .z{padding:10px;border-radius:var(--r);background:var(--bg);font-size:14px}
+.zonegrid .z b{display:block;font-size:12.5px;color:var(--ink-2);font-weight:600}
+@media(max-width:420px){.zonegrid{grid-template-columns:minmax(0,1fr)}}
+.tiers{display:grid;gap:6px;margin:14px 0}
+.tierbtn{all:unset;box-sizing:border-box;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 14px;border-radius:var(--r);border:1.5px solid var(--line);cursor:pointer}
+.tierbtn[aria-expanded=true]{border-color:var(--ink)}
+.tierbtn:focus-visible{outline:3px solid var(--focus)}
+.tierbtn .c{font:800 20px var(--font)}
+.tierbtn small{display:block;color:var(--ink-2);font-size:13px}
+.lead{border-radius:var(--r-lg);padding:16px;margin:16px 0}
+.lead.early{background:var(--early-soft)}.lead.elem{background:var(--elem-soft)}.lead.middle{background:var(--middle-soft)}.lead.high{background:var(--high-soft)}
+.lead h3{margin:0 0 6px}.lead p{margin:0 0 8px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.term{display:grid;grid-template-columns:90px minmax(0,1fr);gap:4px 12px;margin:8px 0 0;font-size:15px}
+.term dt{font-weight:800}.term dd{margin:0 0 8px;color:var(--ink-2)}
+.toprow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.linkbtn{all:unset;color:var(--brand);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:15px;font-weight:600}
+.linkbtn:focus-visible{outline:3px solid var(--focus)}
+</style>
+</head>
+<body>
+<div id="hdr"></div>
+<main class="split" id="main">
+  <section class="panel" aria-labelledby="h1">
+    <div class="pad" id="panel">
+      <div id="intro">
+        <h1 id="h1" style="font-size:clamp(28px,3.6vw,38px)">Find the public schools your child can apply to</h1>
+        <p class="muted">Tell us the grade and where you live. You’ll see your zoned schools, your district, and every program grouped by how much priority your address gets.</p>
+      </div>
+      <h2 class="small" style="font-size:15px;margin:18px 0 0">1. Your child is applying for</h2>
+      <div class="stagegrid" role="group" aria-label="Grade your child is applying for" id="stages"></div>
+      <div class="field" style="position:relative" id="wherebox">
+        <label for="q">2. Where you live</label>
+        <input id="q" class="input" placeholder="Neighborhood or street address" autocomplete="off">
+        <ul id="sugg" class="suggest" hidden></ul>
+        <small class="muted" id="qhint">Type a neighborhood or address, or tap the map.</small>
+      </div>
+      <div id="out" aria-live="polite"></div>
+    </div>
+  </section>
+  <section class="mapbox" aria-label="Map">
+    <div id="map" class="map"><div class="loading" id="prog">Loading map…</div></div>
+    <div class="maphint" id="hint">Tap where you live</div>
+    <div class="legend" id="legend" hidden></div>
+  </section>
+</main>
+<div id="ftr"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.L||document.write('<script src="vendor/leaflet.js"><\/script>')</script>
+<script src="core.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+$('hdr').innerHTML=NS.header('index.html'); $('ftr').innerHTML=NS.footer();
+const STAGES=[
+  {id:'3k',lvl:'3K',cls:'early',t:'3-K',s:'Age 3 · first school year'},
+  {id:'prek',lvl:'PK',cls:'early',t:'Pre-K',s:'Age 4'},
+  {id:'k',lvl:'K',cls:'elem',t:'Kindergarten',s:'Age 5 · elementary school'},
+  {id:'ms',lvl:'MS',cls:'middle',t:'Middle school',s:'Entering 6th grade'},
+  {id:'hs',lvl:'HS',cls:'high',t:'High school',s:'Entering 9th grade'}];
+const ORDER=['zone','district','borough','city','no'];
+let map,P,pin,ctx=null,stage=null,layers={},openTier=null,F={interest:null,method:null};
+const st=()=>STAGES.find(x=>x.id===stage);
+
+function drawStages(){ $('stages').innerHTML=STAGES.map(x=>`<button class="stg ${x.cls}" aria-pressed="${x.id===stage}" data-s="${x.id}"><b>${x.t}</b><span>${x.s}</span></button>`).join(''); }
+drawStages();
+$('stages').onclick=e=>{const b=e.target.closest('button'); if(b){location.hash=b.dataset.s}};
+
+NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs'],(d,n)=>{$('prog').textContent=`Loading map… ${d} of ${n}`}).then(init);
+
+function init(){
+  $('prog').remove();
+  map=NS.makeMap('map'); window.nsMap=map; P=map._ns.P;
+  layers.dist=L.geoJSON(null,{pane:'lines',interactive:false,style:{fill:false,color:P.brand,weight:2.5,dashArray:'6 5'}}).addTo(map);
+  layers.zone=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-zone'],fillOpacity:.14,color:P['r-zone'],weight:2}}).addTo(map);
+  layers.pts=L.layerGroup().addTo(map);
+  map.on('click',e=>{
+    const c=[e.latlng.lng,e.latlng.lat];
+    if(!ctx){ setHome(c); return; }
+    const b=document.createElement('button'); b.className='btn sm primary'; b.textContent='Move my home here';
+    b.onclick=()=>{map.closePopup(); setHome(c);};
+    L.popup({closeButton:true}).setLatLng(e.latlng).setContent(b).openOn(map);
+  });
+  NS.searchBox($('q'),$('sugg'),it=>{ if(it.dbn){ location.href='school.html#'+it.dbn; } else setHome(it.center,true); });
+  addEventListener('hashchange',route);
+  let saved=null; try{saved=JSON.parse(localStorage.getItem('ns-home')||'null')}catch(e){}
+  if(!location.hash && saved&&saved.stage) history.replaceState(null,'','#'+saved.stage);
+  route(); if(saved&&saved.c) setHome(saved.c,true);
+}
+async function route(){
+  const h=location.hash.slice(1); stage=STAGES.some(x=>x.id===h)?h:stage; drawStages();
+  if(stage){ await NS.loadPrograms([st().lvl]); } openTier=null; F={interest:null,method:null}; save(); render();
+}
+function save(){ try{localStorage.setItem('ns-home',JSON.stringify({c:ctx?[ctx.lng,ctx.lat]:null,stage}))}catch(e){} }
+function setHome(c,fly){
+  const x=NS.locate(c[0],c[1]);
+  if(!x.inCity){ $('qhint').textContent='That spot is outside the five boroughs. Try a place in New York City.'; return; }
+  ctx=x; save(); $('hint').hidden=true; $('qhint').textContent='Type a neighborhood or address, or tap the map.';
+  if(pin) pin.setLatLng([c[1],c[0]]); else { pin=L.marker([c[1],c[0]],{icon:NS.pinIcon(),keyboard:false,zIndexOffset:1000,draggable:true,title:'Your home (drag to move)'}).addTo(map);
+    pin.on('dragend',()=>{const ll=pin.getLatLng(); setHome([ll.lng,ll.lat]);}); }
+  layers.dist.clearLayers(); const d=NS.data.districts.features.find(f=>+f.properties.district===ctx.district); if(d) layers.dist.addData(d);
+  if(fly) map.flyTo([c[1],c[0]],14,{duration:.6});
+  render();
+}
+
+/* ---------- rendering ---------- */
+const nm=n=>NS.esc(n.replace(/\s*\([^)]*\)$/,''));
+function zoneText(k){
+  const z=ctx.zones[k][0]; if(!z) return '<span class="muted">None</span>';
+  const p=z.properties;
+  if(p.dbns.length) return p.dbns.map(d=>NS.byDbn[d]?`<a href="school.html#${d}">${NS.esc(NS.byDbn[d].properties.name)}</a>`:d).join(' or ');
+  if(k==='hs') return 'None. High school is citywide choice.';
+  return NS.esc(p.remarks||'No zoned school. Choice within the district.');
+}
+function rows(lvl){
+  const out=[];
+  for(const f of NS.data.schools.features){ const s=f.properties; if(!s.levels.includes(lvl)) continue;
+    let ps=NS.programsFor(s.dbn,lvl); if(F.interest) ps=ps.filter(p=>(p.interests||[]).includes(F.interest)); if(F.method) ps=ps.filter(p=>p.method===F.method); if(!ps.length) continue;
+    let best=null; for(const p of ps){const x=NS.standing(p,s,ctx); if(!best||ORDER.indexOf(x.tier)<ORDER.indexOf(best.st.tier)||(x.tier===best.st.tier&&(x.order||9)<(best.st.order||9))) best={p,st:x};}
+    out.push({f,s,ps,best,mi:NS.dist([ctx.lng,ctx.lat],f.geometry.coordinates)}); }
+  return out;
+}
+function lead(S,by){
+  const lvl=S.lvl;
+  if(S.cls==='early'){
+    const near=[...by.zone,...by.district,...by.borough,...by.city].sort((a,b)=>a.mi-b.mi).slice(0,5);
+    return `<div class="lead early"><h3>${S.t} is free for every NYC child.</h3><p>You apply once on MySchools, list programs in the order you like them, and get one offer. Most programs are open to families anywhere; some school-based programs favour their zone or district.</p>
+      <p><b>Closest to you:</b></p><ul class="list">${near.map(item).join('')}</ul>
+      <details><summary>New to this? Four words to know</summary><dl class="term"><dt>District</dt><dd>One of 32 areas the city organises schools by. Yours is District ${ctx.district}.</dd><dt>Zone</dt><dd>The area around an elementary school. Living there gives you priority at that school.</dd><dt>Priority</dt><dd>The order groups get offers in when there are more applicants than seats.</dd><dt>Offer</dt><dd>The one program you’re matched to. You can join waitlists after.</dd></dl></details></div>`;
+  }
+  if(lvl==='K'){
+    const zs=ctx.zoned.es.map(d=>NS.byDbn[d]).filter(f=>f&&f.properties.levels.includes('K'));
+    return `<div class="lead elem"><h3>${zs.length?'Start with your zoned school':'Your address has no single zoned school'}</h3>
+      ${zs.length?zs.map(f=>`<p><a href="school.html#${f.properties.dbn}"><b>${NS.esc(f.properties.name)}</b></a><br><span class="small">${NS.esc(f.properties.address)}</span></p>`).join('')+'<p>Children who live in the zone get priority there. You can still apply to other schools; in your district you’ll usually come next.</p>'
+      :`<p>${NS.esc((ctx.zones.es[0]&&ctx.zones.es[0].properties.remarks)||'Your district uses choice for kindergarten.')}</p>`}${gtBlock(by)}</div>`;
+  }
+  if(lvl==='MS'){
+    const zs=ctx.zoned.ms.map(d=>NS.byDbn[d]).filter(Boolean);
+    const methods=countBy(by,'method');
+    return `<div class="lead middle"><h3>Middle school runs by district</h3><p>Most programs give priority to students who live or go to school in District ${ctx.district}. ${zs.length?`You’re also zoned to <a href="school.html#${zs[0].properties.dbn}"><b>${NS.esc(zs[0].properties.name)}</b></a>.`:'Your area has no zoned middle school.'}</p>
+      <p class="small"><b>How programs choose students</b></p><div class="chips">${methods.map(([m,n])=>chip('method',m,n)).join('')}</div></div>`;
+  }
+  if(lvl==='HS'){
+    const ints=countBy(by,'interests').filter(([i,n])=>n>=5&&i!=='Zoned').slice(0,14);
+    return `<div class="lead high"><h3>High school is citywide</h3><p>Start with what you want to study. Where you live only changes priority at some schools, usually by borough.</p>
+      <div class="chips">${ints.slice(0,8).map(([i,n])=>chip('interest',i,n)).join('')}</div>${ints.length>8?`<details${ints.slice(8).some(([i])=>i===F.interest)?' open':''}><summary>More interests</summary><div class="chips">${ints.slice(8).map(([i,n])=>chip('interest',i,n)).join('')}</div></details>`:''}${F.method||F.interest?'<button class="linkbtn" id="clr">Clear filters</button>':''}</div>`;
+  }
+  return '';
+}
+function gtBlock(by){
+  const all=ORDER.flatMap(t=>by[t]); const g=m=>all.filter(r=>r.ps.some(p=>p.method===m)).sort((a,b)=>a.mi-b.mi);
+  const cw=g('Citywide G&T'), dg=g('District G&T').filter(r=>r.s.district===ctx.district);
+  if(!cw.length&&!dg.length) return '';
+  const li=r=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> <span class="small muted">${r.mi.toFixed(1)} mi</span></li>`;
+  return `<details class="gt" open><summary><b>Gifted &amp; Talented programs</b> <span class="small muted">(${cw.length+dg.length}, ringed on the map)</span></summary>
+    <p class="small">Separate kindergarten programs for children found eligible. Only eligible children can apply; check MySchools for this year’s eligibility steps.</p>
+    ${cw.length?`<p class="small"><b>Citywide</b>: open to eligible children anywhere in NYC</p><ul class="list">${cw.map(li).join('')}</ul>`:''}
+    ${dg.length?`<p class="small"><b>District ${ctx.district}</b>: priority for eligible children in your district</p><ul class="list">${dg.map(li).join('')}</ul>`:''}</details>`;
+}
+function countBy(by,key){ const c={}; ORDER.forEach(t=>by[t].forEach(r=>r.ps.forEach(p=>[].concat(p[key]||[]).forEach(v=>c[v]=(c[v]||0)+1)))); return Object.entries(c).sort((a,b)=>b[1]-a[1]); }
+const chip=(k,v,n)=>`<button class="chip" data-f="${k}" data-v="${NS.esc(v)}" aria-pressed="${F[k]===v}">${NS.esc(v)} <small>${n}</small></button>`;
+
+function render(){
+  const S=st();
+  $('panel').classList.toggle('compact',!!(S&&ctx));
+  if(ctx) $('q').placeholder=ctx.nta?ctx.nta+' (change)':'Change location';
+  if(!S||!ctx){ $('out').innerHTML=''; $('intro').hidden=false; drawPoints(null); return; }
+  $('intro').hidden=true;
+  const R=rows(S.lvl), by={}; ORDER.forEach(t=>by[t]=[]); R.forEach(r=>by[r.best.st.tier].push(r)); Object.values(by).forEach(a=>a.sort((x,y)=>x.mi-y.mi));
+  if(!openTier||!by[openTier].length) openTier=ORDER.find(t=>by[t].length&&t!=='no')||null;
+  $('out').innerHTML=`
+    <div class="card tint"><div class="toprow"><h2 style="margin:0;font-size:22px">District ${ctx.district??'—'} · ${NS.esc(ctx.borough)}</h2><button class="linkbtn" id="chg">Change</button></div>
+      <p class="where">${NS.esc(ctx.nta||'')}</p>
+      <div class="zonegrid"><div class="z"><b>Elementary zone</b>${zoneText('es')}</div><div class="z"><b>Middle school zone</b>${zoneText('ms')}</div><div class="z"><b>High school zone</b>${zoneText('hs')}</div></div></div>
+    ${lead(S,by)}
+    <h3 style="margin-top:20px">All ${NS.esc(S.t.toLowerCase().replace(/^3-k|^pre-k/i,m=>m.toUpperCase()))} options: ${R.length}</h3>
+    <p class="small muted">Grouped by the best priority your address gets. Higher groups get offers first.</p>
+    <div class="tiers">${ORDER.filter(t=>by[t].length).map(t=>`
+      <button class="tierbtn" aria-expanded="${t===openTier}" data-t="${t}">${NS.reachBadge(t,NS.TIERS[t].short)}<span><small>${NS.esc(NS.TIERS[t].desc)}</small></span><span class="c">${by[t].length}</span></button>
+      ${t===openTier?`<ul class="list">${by[t].slice(0,40).map(item).join('')}</ul>${by[t].length>40?`<p class="small muted">The 40 closest of ${by[t].length}. Zoom the map to see the rest.</p>`:''}`:''}`).join('')}</div>
+    <p style="margin-top:18px"><a class="btn primary" href="https://www.myschools.nyc/en/">Apply on MySchools</a></p>`;
+  $('out').querySelectorAll('.tierbtn').forEach(b=>b.onclick=()=>{openTier=b.dataset.t===openTier?null:b.dataset.t;render()});
+  $('out').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const k=b.dataset.f,v=b.dataset.v;F[k]=F[k]===v?null:v;openTier=null;render()});
+  $('chg').onclick=()=>{ $('q').value=''; $('q').focus(); $('qhint').style.display='block'; $('qhint').textContent='Search for a neighborhood or address, drag the yellow pin, or tap the map.'; };
+  const c=$('clr'); if(c) c.onclick=()=>{F={interest:null,method:null};render()};
+  layers.zone.clearLayers(); ctx.zones[NS.LEVELS[S.lvl].zone].forEach(z=>layers.zone.addData(z));
+  drawPoints(by);
+}
+function item(r){
+  const x=r.best.st, n=r.ps.length;
+  return `<li class="row"><a class="t" href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a><span class="small muted">${r.mi<1.2?Math.max(1,Math.round(r.mi*20))+' min walk':r.mi.toFixed(1)+' mi'}</span>
+  <div class="meta">${NS.reachBadge(x.tier,NS.TIERS[x.tier].short)}<span>${x.order&&x.groups!==0?`Group ${x.order} of ${x.of}`:''}${n>1?` · ${n} programs`:''}${x.maybe&&x.maybe.conditions.includes('sibling')&&x.tier!=='zone'?' · higher with a sibling there':''}</span></div>
+  ${x.odds?`<div class="meta">Last year: ${NS.esc(x.odds.replace(/ last year\.?$/,'.'))}</div>`:''}</li>`;
+}
+function drawPoints(by){
+  layers.pts&&layers.pts.clearLayers(); const lg=$('legend');
+  if(!by){ lg.hidden=true; return; }
+  const col={zone:P['r-zone'],district:P['r-district'],borough:P['r-borough'],city:P['r-city'],no:P['r-no']};
+  // one marker per building: co-located schools share a point, best priority wins the colour
+  const bld=new Map();
+  ORDER.forEach(t=>by[t].forEach(r=>{const k=r.f.geometry.coordinates.join(','); if(!bld.has(k)) bld.set(k,{c:r.f.geometry.coordinates,t,rs:[]}); bld.get(k).rs.push({r,t});}));
+  [...bld.values()].sort((a,b)=>ORDER.indexOf(b.t)-ORDER.indexOf(a.t)).forEach(B=>{ const c=B.c, t=B.t, many=B.rs.length>1;
+    const rad=t==='zone'?8:t==='no'?3:5.5;
+    if(B.rs.some(({r})=>r.ps.some(p=>/G&T/.test(p.method||'')))) L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+4,color:P.ink,weight:2,fill:false,interactive:false}).addTo(layers.pts);
+    const tip=B.rs.map(({r,t})=>`${NS.esc(r.s.name)} · ${NS.TIERS[t].short}`).join('<br>')+(many?'<br><i>Shared building · click to choose</i>':'');
+    const m=L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+(many&&t!=='no'?1.5:0),color:t==='no'?col.no:P.bg,weight:many?3:1.5,fillColor:col[t],fillOpacity:t==='no'?0:1}).bindTooltip(tip,{direction:'top'});
+    if(many) m.bindPopup(`<b>${B.rs.length} schools in this building</b><ul class="bpop">${B.rs.map(({r,t})=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}</li>`).join('')}</ul>`);
+    m.on('popupopen',()=>m.closeTooltip()); m.on('click',e=>{L.DomEvent.stop(e); if(many) m.openPopup(); else location.href='school.html#'+B.rs[0].r.s.dbn;}).addTo(layers.pts); });
+  lg.hidden=false;
+  lg.innerHTML=`<b>Your priority</b>${ORDER.filter(t=>by[t].length).map(t=>`<div class="k">${NS.reachBadge(t,NS.TIERS[t].short)}</div>`).join('')}<div class="k small muted"><span class="sw" style="border:2px dashed ${P.brand}"></span>Your district</div>${ORDER.some(t=>by[t].some(r=>r.ps.some(p=>/G&T/.test(p.method||''))))?`<div class="k small muted"><span class="sw" style="border:2px solid ${P.ink};border-radius:50%"></span>Gifted &amp; Talented</div>`:''}`;
+}
+NS.onTheme(()=>location.reload());
+}
+</script>
+</body>
+</html>
