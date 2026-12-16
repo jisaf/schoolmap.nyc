@@ -64,7 +64,7 @@ $('lv').innerHTML=LVS.map(l=>`<button data-l="${l}" aria-pressed="${l===lv}">${l
 NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs'],(d,n)=>{$('prog').textContent=`Loading map data… ${d} of ${n}`}).then(()=>NS.loadPrograms(['K','MS','HS','PK','3K'])).then(init);
 
 function init(){
-  $('prog').remove(); map=NS.makeMap('map',{neighborhoodLines:false}); P=map._ns.P;
+  $('prog').remove(); map=NS.makeMap('map',{neighborhoodLines:false}); P=map._ns.P; map.createPane('mine').style.zIndex=360;
   L_.dist=L.geoJSON(NS.data.districts,{pane:'lines',style:{fill:true,fillOpacity:0,color:P.ink,weight:1.6,opacity:.55},
     onEachFeature:(f,l)=>{l.on('click',e=>{L.DomEvent.stop(e);showDistrict(f)})}});
   NS.data.districts.features.forEach(f=>{const c=NS.center(f);L_.dist.addLayer(L.tooltip({permanent:true,direction:'center',className:'lbl',interactive:false}).setLatLng([c[1],c[0]]).setContent('District '+f.properties.district))});
@@ -81,11 +81,12 @@ function init(){
   showHome();
 }
 // where you live: pin, your district and zones outlined, and a summary card
+let homeCtx=null;
 function showHome(){
   let h=null; try{ h=JSON.parse(localStorage.getItem('ns-home')||'null'); }catch(e){}
   if(!h||!h.c){ $('you').innerHTML=`<div class="card tint" style="margin-bottom:12px"><p style="margin:0" class="small"><b>Where do you live?</b> <a href="index.html">Set your address</a> to see your home, district and zones on this map.</p></div>`; return; }
-  const ctx=NS.locate(h.c[0],h.c[1]); if(!ctx.inCity) return;
-  map.createPane('home').style.zIndex=440; map.createPane('mine').style.zIndex=360;
+  const ctx=NS.locate(h.c[0],h.c[1]); if(!ctx.inCity) return; homeCtx=ctx;
+  map.createPane('home').style.zIndex=440;
   const d=NS.data.districts.features.find(f=>+f.properties.district===ctx.district);
   if(d) L.geoJSON(d,{pane:'mine',interactive:false,style:{fillColor:P.brand,fillOpacity:.06,color:P.brand,weight:4}}).addTo(map);
   const lc={es:'K',ms:'MS',hs:'HS'};
@@ -120,15 +121,28 @@ function draw(){
   else lg.innerHTML=`<b>${by==='top'?'Top priority goes to':'Widest group admitted'}</b>`+['zone','district','borough','city'].map(t=>`<div class="k">${NS.reachBadge(t,{zone:'Zone residents',district:'District',borough:'Borough',city:'Anyone in NYC'}[t])}</div>`).join('');
   lg.innerHTML+=`<div class="k small muted">${fs.length} schools shown</div>`; NS.legendKey(lg);
 }
+// where the saved home stands at this school, for one level
+function you(s,l,ps){
+  if(!homeCtx||!ps.length) return '';
+  const ORD=['zone','district','borough','city','no']; let best=null;
+  ps.forEach(p=>{const x=NS.standing(p,s,homeCtx); if(!best||ORD.indexOf(x.tier)<ORD.indexOf(best.tier)) best=x;});
+  if(!best) return '';
+  const txt={zone:'You’re in its zone',district:'You’re in its district',borough:'You’re in its borough',city:'Open to you as an NYC resident',no:'Your address isn’t in a group it admits'}[best.tier];
+  return `<div class="meta small">${NS.reachBadge(best.tier,txt)}</div>`;
+}
+let selZ=null;
 function showSchool(f){
   const s=f.properties;
+  // outline the selected school's own zone(s) so you can compare with yours
+  if(selZ) selZ.remove(); selZ=L.geoJSON(null,{pane:'mine',interactive:false,style:{fill:true,fillColor:P.ink,fillOpacity:.08,color:P.ink,weight:3,dashArray:'2 6',lineCap:'round'}}).addTo(map);
+  Object.entries(s.zoned||{}).forEach(([k,ids])=>NS.data['zones_'+k].features.filter(z=>ids.includes(z.properties.zone_id)).forEach(z=>selZ.addData(z)));
   const lines=s.levels.map(l=>{const r=s.reach[l]||{};const ps=NS.programsFor(s.dbn,l);
     return `<li class="row"><span>${NS.levelBadge(l)}</span><span class="small muted">${ps.length} program${ps.length===1?'':'s'}</span>
-    <div class="meta">${r.top?`Top priority: ${NS.reachBadge(r.top==='other'?'city':r.top,{zone:'Zone',district:'District',borough:'Borough',city:'Citywide',other:'Special'}[r.top])}`:'No priority groups listed'}</div></li>`}).join('');
+    <div class="meta">${r.top?`First priority goes to: ${NS.reachBadge(r.top==='other'?'city':r.top,{zone:'Its zone',district:'Its district',borough:'Its borough',city:'Anyone in NYC',other:'Special groups'}[r.top])}`:'No priority groups listed'}</div>${you(s,l,ps)}</li>`}).join('');
   const z=Object.entries(s.zoned||{}).map(([k,v])=>({es:'Elementary',ms:'Middle',hs:'High'}[k])).join(', ');
   $('info').innerHTML=`<h3>${NS.esc(s.name)}</h3><p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
    ${NS.statLine(s)?`<p class="small">${NS.statLine(s)}</p>`:''}
-   <p class="small">${z?`Has an attendance zone (${z}).`:'<b>No attendance zone.</b> Admission is by priority group, not by address alone.'}</p>
+   <p class="small">${z?`Has an attendance zone (${z}), outlined with black dots on the map.`:'<b>No attendance zone.</b> Admission is by priority group, not by address alone.'}</p>
    <ul class="list">${lines}</ul><p style="margin:8px 0 0"><a href="school.html#${s.dbn}">Admissions priorities →</a></p>`;
 }
 function showZone(f,k){
