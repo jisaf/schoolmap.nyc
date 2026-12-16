@@ -221,13 +221,19 @@ function lead(S,by){
 }
 function gtBlock(by){
   const all=ORDER.flatMap(t=>by[t]); const g=m=>all.filter(r=>r.ps.some(p=>p.method===m)).sort((a,b)=>a.mi-b.mi);
-  const cw=g('Citywide G&T'), dg=g('District G&T').filter(r=>r.s.district===ctx.district);
-  if(!cw.length&&!dg.length) return '';
+  const zd=new Set(ctx.zoned.es||[]);
+  const anyGT=all.filter(r=>r.ps.some(p=>/G&T/.test(p.method||'')));
+  const zg=anyGT.filter(r=>zd.has(r.s.dbn));
+  const dg=g('District G&T').filter(r=>r.s.district===ctx.district&&!zd.has(r.s.dbn));
+  const cw=g('Citywide G&T').filter(r=>!zd.has(r.s.dbn));
+  if(!zg.length&&!cw.length&&!dg.length) return '';
   const li=r=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> <span class="small muted">${r.mi.toFixed(1)} mi</span></li>`;
-  return `<details class="gt" open><summary><b>Gifted &amp; Talented programs</b> <span class="small muted">(${cw.length+dg.length}, ringed on the map)</span></summary>
+  const sec=(t,d,rs)=>rs.length?`<p class="small"><b>${t}</b>: ${d}</p><ul class="list">${rs.map(li).join('')}</ul>`:'';
+  return `<details class="gt" open><summary><b>Gifted &amp; Talented programs</b> <span class="small muted">(${zg.length+dg.length+cw.length}, ringed on the map)</span></summary>
     <p class="small">Separate kindergarten programs for children found eligible. Only eligible children can apply; check MySchools for this year’s eligibility steps.</p>
-    ${cw.length?`<p class="small"><b>Citywide</b>: open to eligible children anywhere in NYC</p><ul class="list">${cw.map(li).join('')}</ul>`:''}
-    ${dg.length?`<p class="small"><b>District ${ctx.district}</b>: priority for eligible children in your district</p><ul class="list">${dg.map(li).join('')}</ul>`:''}</details>`;
+    ${sec('At your zoned school','a G&T program in the school you’re zoned for',zg)}
+    ${sec('District '+ctx.district,'priority for eligible children in your district',dg)}
+    ${sec('Citywide','open to eligible children anywhere in NYC',cw)}</details>`;
 }
 function countBy(by,key){ const c={}; ORDER.forEach(t=>by[t].forEach(r=>r.ps.forEach(p=>[].concat(p[key]||[]).forEach(v=>c[v]=(c[v]||0)+1)))); return Object.entries(c).sort((a,b)=>b[1]-a[1]); }
 const chip=(k,v,n)=>`<button class="chip" data-f="${k}" data-v="${NS.esc(v)}" aria-pressed="${F[k]===v}">${NS.esc(v)} <small>${n}</small></button>`;
