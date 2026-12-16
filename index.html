@@ -20,7 +20,12 @@
 .compact .stagegrid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
 .compact .stg{min-height:40px;padding:6px 14px;border-radius:999px}
 .compact .stg span{display:none}.compact .stg b{font-size:14px}
-.compact #qhint{display:none}
+.located #qhint{display:none}
+.zlist{display:grid;gap:8px;margin:12px 0 4px}
+.zlist .z{padding:10px 12px;border-radius:var(--r);background:var(--bg);font-size:15px}
+.zlist .z>b{display:block;font-size:12.5px;color:var(--ink-2);font-weight:700;text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}
+.zlist .z .s{margin:2px 0}
+.zlist .z .s a{font-weight:700}
 .where{font-size:15px;color:var(--ink-2);margin:2px 0 0}
 .zonegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
 .zonegrid .z{padding:10px;border-radius:var(--r);background:var(--bg);font-size:14px}
@@ -41,7 +46,7 @@
 .toprow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .linkbtn{all:unset;color:var(--brand);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:15px;font-weight:600}
 .linkbtn:focus-visible{outline:3px solid var(--focus)}
-.compact .locbtn{display:none}
+.located .locbtn{display:none}
 </style>
 </head>
 <body>
@@ -51,16 +56,19 @@
     <div class="pad" id="panel">
       <div id="intro">
         <h1 id="h1" style="font-size:clamp(28px,3.6vw,38px)">Find the public schools your child can apply to</h1>
-        <p class="muted">Tell us the grade and where you live. You’ll see your zoned schools, your district, and every program grouped by how much priority your address gets.</p>
+        <p class="muted">Start with where you live. You’ll see your zoned elementary, middle and high schools and your district, then every program for your child’s grade, grouped by how much priority your address gets.</p>
       </div>
-      <h2 class="small" style="font-size:15px;margin:18px 0 0">1. Your child is applying for</h2>
-      <div class="stagegrid" role="group" aria-label="Grade your child is applying for" id="stages"></div>
       <div class="field" style="position:relative" id="wherebox">
-        <label for="q">2. Where you live</label>
+        <label for="q">1. Where do you live?</label>
         <input id="q" class="input" placeholder="Neighborhood or street address" autocomplete="off">
         <ul id="sugg" class="suggest" hidden></ul>
         <small class="muted" id="qhint">Type a neighborhood or address, or pick a spot on the map.</small>
         <div class="chips locbtn"><button class="btn sm" id="geo" type="button">◎ Use my location</button><button class="btn sm mobonly" id="pick" type="button">Pick on the map</button></div>
+      </div>
+      <div id="home" aria-live="polite"></div>
+      <div id="stagebox" hidden>
+        <h2 class="small" style="font-size:15px;margin:22px 0 0">2. Which grade is your child applying for?</h2>
+        <div class="stagegrid" role="group" aria-label="Grade your child is applying for" id="stages"></div>
       </div>
       <div id="out" aria-live="polite"></div>
     </div>
@@ -147,6 +155,28 @@ function setHome(c,fly){
 
 /* ---------- rendering ---------- */
 const nm=n=>NS.esc(n.replace(/\s*\([^)]*\)$/,''));
+function zoneCard(){
+  const lv={es:['Elementary school','K'],ms:['Middle school','MS'],hs:['High school','HS']};
+  const row=k=>{ const ds=(ctx.zoned[k]||[]).filter(d=>NS.byDbn[d]);
+    const body=ds.length?ds.map(d=>{const f=NS.byDbn[d],p=f.properties,mi=NS.dist([ctx.lng,ctx.lat],f.geometry.coordinates);
+      return `<div class="s"><a href="school.html#${d}">${NS.esc(p.name)}</a> <span class="small muted">${mi<1.2?Math.max(1,Math.round(mi*20))+' min walk':mi.toFixed(1)+' mi'}</span>${NS.statLine(p)?`<div class="small muted">${NS.statLine(p)}</div>`:''}</div>`}).join('')
+      :`<div class="s small">${zoneText(k)}</div>`;
+    return `<div class="z"><b>${lv[k][0]}</b>${body}</div>`; };
+  return `<div class="card tint"><div class="toprow"><h2 style="margin:0;font-size:22px">District ${ctx.district??'—'} · ${NS.esc(ctx.borough)}</h2><button class="linkbtn" id="chg">Change</button></div>
+    <p class="where">${NS.esc(ctx.nta||'')}</p>
+    <h3 style="margin:14px 0 0;font-size:16px">Schools you’re zoned for</h3>
+    <div class="zlist">${['es','ms','hs'].map(row).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">Your zoned school gives priority to children at your address. Most families can also apply elsewhere.</p></div>`;
+}
+function drawZoned(){
+  layers.pts&&layers.pts.clearLayers(); layers.zone.clearLayers(); ctx.zones.es.forEach(z=>layers.zone.addData(z));
+  const lc={es:'K',ms:'MS',hs:'HS'};
+  ['es','ms','hs'].forEach(k=>(ctx.zoned[k]||[]).forEach(d=>{const f=NS.byDbn[d]; if(!f) return; const c=f.geometry.coordinates;
+    L.circleMarker([c[1],c[0]],{pane:'pts',radius:8,color:P.bg,weight:2,fillColor:NS.levelColor(P,lc[k]),fillOpacity:1})
+     .bindTooltip(NS.esc(f.properties.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e); location.href='school.html#'+d}).addTo(layers.pts);}));
+  const lg=$('legend'); lg.hidden=false;
+  lg.innerHTML='<b>Your zoned schools</b>'+[['K','Elementary'],['MS','Middle'],['HS','High']].map(([l,n])=>`<div class="k"><span class="sw" style="background:${NS.levelColor(P,l)};border-radius:50%"></span>${n}</div>`).join('')+`<div class="k small muted"><span class="sw" style="background:${P['r-zone']};opacity:.35"></span>Elementary zone</div>`; NS.legendKey(lg);
+}
 function zoneText(k){
   const z=ctx.zones[k][0]; if(!z) return '<span class="muted">None</span>';
   const p=z.properties;
@@ -204,16 +234,16 @@ const chip=(k,v,n)=>`<button class="chip" data-f="${k}" data-v="${NS.esc(v)}" ar
 
 function render(){
   const S=st();
-  $('panel').classList.toggle('compact',!!(S&&ctx)); document.body.classList.toggle('hasres',!!(S&&ctx));
+  $('panel').classList.toggle('compact',!!(S&&ctx)); $('panel').classList.toggle('located',!!ctx); document.body.classList.toggle('hasres',!!ctx);
   if(ctx) $('q').placeholder=ctx.nta?ctx.nta+' (change)':'Change location';
-  if(!S||!ctx){ $('out').innerHTML=''; $('intro').hidden=false; drawPoints(null); return; }
-  $('intro').hidden=true;
+  $('intro').hidden=!!ctx; $('stagebox').hidden=!ctx;
+  $('home').innerHTML=ctx?zoneCard():'';
+  if(ctx) $('chg').onclick=()=>{ $('q').value=''; $('q').focus(); $('qhint').style.display='block'; $('qhint').textContent='Search for a neighborhood or address, drag the yellow pin, or tap the map.'; };
+  if(!ctx){ $('out').innerHTML=''; drawPoints(null); return; }
+  if(!S){ $('out').innerHTML=''; drawZoned(); return; }
   const R=rows(S.lvl), by={}; ORDER.forEach(t=>by[t]=[]); R.forEach(r=>by[r.best.st.tier].push(r)); Object.values(by).forEach(a=>a.sort((x,y)=>x.mi-y.mi));
   if(!openTier||!by[openTier].length) openTier=ORDER.find(t=>by[t].length&&t!=='no')||null;
   $('out').innerHTML=`
-    <div class="card tint"><div class="toprow"><h2 style="margin:0;font-size:22px">District ${ctx.district??'—'} · ${NS.esc(ctx.borough)}</h2><button class="linkbtn" id="chg">Change</button></div>
-      <p class="where">${NS.esc(ctx.nta||'')}</p>
-      <div class="zonegrid"><div class="z"><b>Elementary zone</b>${zoneText('es')}</div><div class="z"><b>Middle school zone</b>${zoneText('ms')}</div><div class="z"><b>High school zone</b>${zoneText('hs')}</div></div></div>
     ${lead(S,by)}
     <h3 style="margin-top:20px">All ${NS.esc(S.t.toLowerCase().replace(/^3-k|^pre-k/i,m=>m.toUpperCase()))} options: ${R.length}</h3>
     <p class="small muted">Grouped by the best priority your address gets. Higher groups get offers first.</p>
@@ -223,7 +253,6 @@ function render(){
     <p style="margin-top:18px"><a class="btn primary" href="https://www.myschools.nyc/en/">Apply on MySchools</a></p>`;
   $('out').querySelectorAll('.tierbtn').forEach(b=>b.onclick=()=>{openTier=b.dataset.t===openTier?null:b.dataset.t;render()});
   $('out').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const k=b.dataset.f,v=b.dataset.v;F[k]=F[k]===v?null:v;openTier=null;render()});
-  $('chg').onclick=()=>{ $('q').value=''; $('q').focus(); $('qhint').style.display='block'; $('qhint').textContent='Search for a neighborhood or address, drag the yellow pin, or tap the map.'; };
   const c=$('clr'); if(c) c.onclick=()=>{F={interest:null,method:null};render()};
   layers.zone.clearLayers(); ctx.zones[NS.LEVELS[S.lvl].zone].forEach(z=>layers.zone.addData(z));
   drawPoints(by);
