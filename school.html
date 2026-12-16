@@ -46,7 +46,7 @@
 const $=id=>document.getElementById(id);
 $('hdr').innerHTML=NS.header(''); $('ftr').innerHTML=NS.footer();
 const EX=[['30Q429','M.S. 429 (unzoned, zone priority)'],['15K051','M.S. 51 (district)'],['02M158','P.S. 158 (zoned K)'],['02M475','Stuyvesant HS (test)'],['13K430','Brooklyn Tech HS']];
-let map,P,lay={},home=null,ctx=null,placed=false;
+let map,P,lay={},home=null,ctx=null,placed=false,zones=[];
 NS.load(['schools','districts','boroughs','neighborhoods','zones_es','zones_ms','zones_hs'],(d,n)=>{$('prog').textContent=`Loading map data… ${d} of ${n}`}).then(()=>NS.loadPrograms(['3K','PK','K','MS','HS','GT'])).then(init);
 
 function init(){
@@ -98,9 +98,9 @@ function show(f){
   zoneSet.forEach(k=>{const [zk,d]=k.split('|'); NS.data['zones_'+zk].features.filter(z=>z.properties.dbns.includes(d)).forEach(z=>{
     const sh=z.properties.dbns.length>1; (sh?lay.shared:lay.zone).addData(z);
     const c=NS.center(z), n=NS.hit(NS.data.neighborhoods,c[0],c[1])[0];
-    zinfo.push({sh,d,remarks:z.properties.remarks,where:n?n.properties.ntaname:'',others:z.properties.dbns.filter(x=>x!==d)});});});
+    zinfo.push({sh,d,z,home:d===s.dbn&&!sh&&NS.contains(z,f.geometry.coordinates[0],f.geometry.coordinates[1]),remarks:z.properties.remarks,where:n?n.properties.ntaname:'',others:z.properties.dbns.filter(x=>x!==d)});});});
   { const seen=new Set(); for(let i=zinfo.length-1;i>=0;i--){const k=[zinfo[i].sh,zinfo[i].d,zinfo[i].where,zinfo[i].remarks].join('|'); if(seen.has(k)) zinfo.splice(i,1); else seen.add(k);} }
-  zinfo.sort((a,b)=>a.sh-b.sh);
+  zinfo.sort((a,b)=>(b.home-a.home)||(a.sh-b.sh)); zones=zinfo.map(x=>x.z);
   const dists=new Set(); ps.forEach(p=>p.groups.forEach(g=>{if(g.tier==='district')(g.districts||[s.district]).forEach(x=>dists.add(x))}));
   NS.data.districts.features.filter(x=>dists.has(+x.properties.district)).forEach(x=>lay.dist.addData(x));
   const boros=new Set(); ps.forEach(p=>p.groups.forEach(g=>{if(g.tier==='borough')(g.boroughs||[s.borough]).forEach(x=>boros.add(x))}));
@@ -119,12 +119,16 @@ function show(f){
    <p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
    <div style="display:flex;gap:6px;flex-wrap:wrap">${s.levels.map(NS.levelBadge).join('')}</div>
    <button class="linkbtn mobonly" type="button" style="margin-top:10px" onclick="document.querySelector('.mapbox').scrollIntoView({behavior:'smooth'})">See priority areas on the map ↓</button>
-   ${zinfo.length?`<div class="card tint" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:16px">Zone priority areas</h3><ul style="margin:0;padding-inline-start:18px;font-size:15px">${zinfo.map(z=>`<li>${z.sh?`Shared zone${z.where?' in '+NS.esc(z.where):''}: families choose ${z.others.length?'between this school and '+z.others.map(x=>NS.esc(NS.byDbn[x]?NS.byDbn[x].properties.name:x)).join(', '):''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`:`${z.d===s.dbn?'Main zone':'Zone of '+NS.esc(NS.byDbn[z.d]?NS.byDbn[z.d].properties.name:z.d)}${z.where?' ('+NS.esc(z.where)+')':''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`}</li>`).join('')}</ul></div>`:''}
+   ${zinfo.length?`<div class="card tint" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:16px">Zone priority areas</h3><ul style="margin:0;padding-inline-start:18px;font-size:15px">${zinfo.map((z,i)=>`<li>${z.sh?`Shared zone${z.where?' in '+NS.esc(z.where):''}: families choose ${z.others.length?'between this school and '+z.others.map(x=>NS.esc(NS.byDbn[x]?NS.byDbn[x].properties.name:x)).join(', '):''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`:`${z.home?`Main zone, around the school${z.where?' ('+NS.esc(z.where)+')':''}`:z.d===s.dbn?`Separate small part of this school’s zone${z.where?' in '+NS.esc(z.where):''}, away from the main zone`:'Zone of '+NS.esc(NS.byDbn[z.d]?NS.byDbn[z.d].properties.name:z.d)+(z.where?' ('+NS.esc(z.where)+')':'')}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`} <button class="linkbtn" style="font-size:14px" type="button" data-zi="${i}">Show on map</button></li>`).join('')}</ul></div>`:''}
    ${Object.keys(s.zoned||{}).length?'':`<div class="note" style="margin-top:12px">This school has <b>no attendance zone of its own</b>. Who gets in depends on the priority groups below.</div>`}
    ${home?`<p class="small" style="margin-top:12px">Showing where <b>your saved home</b> (${NS.esc(ctx.nta||'')}, District ${ctx.district}) falls on each ladder.</p>`:`<p class="small muted" style="margin-top:12px"><a href="index.html">Add where you live</a> to see where you stand on each list.</p>`}
    ${ps.length?ps.map(p=>prog(p,s)).join(''):'<p>No programs listed in this year’s directory.</p>'}
    <p style="margin-top:20px"><a class="btn primary" href="https://www.myschools.nyc/en/schools/">Find it on MySchools</a></p>`;
   document.title=s.name+' · Admissions priorities · NYC School Map';
+  $('out').querySelectorAll('[data-zi]').forEach(b=>b.onclick=()=>{ const z=zones[+b.dataset.zi]; if(!z) return;
+    const g=L.geoJSON(z); map.fitBounds(g.getBounds(),{maxZoom:17,padding:[60,60]});
+    const hl=L.geoJSON(z,{pane:'lines',interactive:false,style:{fill:false,color:P.accent,weight:5}}).addTo(map); setTimeout(()=>hl.remove(),2500);
+    if(NS.isPhone()) document.querySelector('.mapbox').scrollIntoView({behavior:'smooth'}); });
 }
 function prog(p,s){
   const st=ctx?NS.standing(p,s,ctx):null;
