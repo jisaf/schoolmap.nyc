@@ -1,7 +1,14 @@
 """Build clean static data for the NYC schools map from raw downloads.
 Inputs: /tmp/raw/ms/process_*.json (MySchools), /tmp/site/data/_z*.geojson (simplified zones)
 Outputs: /tmp/site/data/{schools.geojson, programs.json, zones-*.geojson, index.json}"""
-import json, re, os, collections, sys
+import json, re, os, collections, sys, math
+
+def area_m2(g):
+    polys=[g['coordinates']] if g['type']=='Polygon' else g['coordinates']; A=0
+    for poly in polys:
+        r=poly[0]; kx=111320*math.cos(math.radians(r[0][1])); ky=110540
+        A+=abs(sum((r[i][0]*kx)*(r[i+1][1]*ky)-(r[i+1][0]*kx)*(r[i][1]*ky) for i in range(len(r)-1)))/2
+    return A
 RAW='/tmp/raw/ms'; OUT='/tmp/site/data'
 PROC={1:'HS',6:'MS',4:'K',5:'PK',2:'3K',8:'GT'}
 BORO_NAMES={'Manhattan':'Manhattan','Bronx':'Bronx','Brooklyn':'Brooklyn','Queens':'Queens','Staten Island':'Staten Island'}
@@ -155,6 +162,7 @@ def zones(src,level,idkey):
                'district':int(float(re.split(r'[,/ ]',str(zd))[0])) if zd else None,
                'names':[schools[d]['name'] for d in dbns if d in schools],'remarks':rem or None}
         if p.get('sch_name') and not props['names'] and dbns: props['names']=[p['sch_name'].title()]
+        if area_m2(f['geometry'])<2500: continue  # slivers left by digitizing/clipping: smaller than any real block
         feats.append({'type':'Feature','properties':props,'geometry':f['geometry']})
         for d in dbns: zone_meta.setdefault(d,{}).setdefault(level,[]).append(props['zone_id'])
     json.dump({'type':'FeatureCollection','name':f'zones-{level}','features':feats},open(f'{OUT}/zones-{level}.json','w'),separators=(',',':'))
