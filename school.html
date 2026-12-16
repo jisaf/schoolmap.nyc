@@ -20,7 +20,7 @@
 </head>
 <body>
 <div id="hdr"></div>
-<main class="split" id="main">
+<main class="split schoolp" id="main">
   <section class="panel" aria-labelledby="h1">
     <div class="pad">
       <p class="small" style="margin:0 0 10px"><a href="index.html">← Back to your results</a></p>
@@ -56,12 +56,36 @@ function init(){
   lay.shared=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-zone'],fillOpacity:.1,color:P['r-zone'],weight:1.5,dashArray:'5 4'}}).addTo(map);
   lay.zone=L.geoJSON(null,{pane:'zones',interactive:false,style:{fillColor:P['r-zone'],fillOpacity:.28,color:P['r-zone'],weight:2.5}}).addTo(map);
   map.createPane('home').style.zIndex=410;
+  map.createPane('others').style.zIndex=405;
+  lay.others=L.layerGroup().addTo(map);
   lay.pt=L.layerGroup().addTo(map);
   NS.searchBox($('q'),$('sugg'),it=>{ if(it.dbn) location.hash=it.dbn; });
   try{const s=JSON.parse(localStorage.getItem('ns-home')||'null'); if(s){home=s.c; ctx=NS.locate(home[0],home[1]);}}catch(e){}
   addEventListener('hashchange',route); route();
 }
-function route(){ const d=location.hash.slice(1); if(NS.byDbn[d]) show(NS.byDbn[d]); else empty(); }
+function route(){ const d=location.hash.slice(1); if(NS.byDbn[d]){ show(NS.byDbn[d]); drawOthers(NS.byDbn[d]); if(!NS.isPhone()) $('out').closest('.panel').scrollTop=0; } else empty(); }
+// other schools stay on the map so you can jump between them
+const STAGE_LV={'3k':'3K',prek:'PK',k:'K',ms:'MS',hs:'HS'};
+let othersKey=null;
+function drawOthers(cur){
+  let st=null; try{st=(JSON.parse(localStorage.getItem('ns-home')||'null')||{}).stage}catch(e){}
+  const cl=cur.properties.levels.filter(l=>l!=='GT');
+  const lv=STAGE_LV[st]&&cur.properties.levels.includes(STAGE_LV[st])?STAGE_LV[st]:cl[cl.length-1];
+  if(othersKey===lv) return; othersKey=lv; lay.others.clearLayers();
+  const bld=new Map();
+  NS.data.schools.features.forEach(f=>{ if(!f.properties.levels.includes(lv)) return; const k=f.geometry.coordinates.join(','); if(!bld.has(k)) bld.set(k,[]); bld.get(k).push(f); });
+  const early=lv==='3K'||lv==='PK';
+  bld.forEach(fs=>{ const c=fs[0].geometry.coordinates, many=fs.length>1;
+    const m=L.circleMarker([c[1],c[0]],{pane:'others',radius:early?3.5:5,color:P.bg,weight:many?2.5:1.5,fillColor:P['ink-2'],fillOpacity:.75})
+      .bindTooltip(fs.map(f=>NS.esc(f.properties.name)).join('<br>'),{direction:'top'});
+    const list=()=>`<b>${fs.length} schools in this building</b><ul class="bpop">${fs.map(f=>`<li><a href="#${f.properties.dbn}">${NS.esc(f.properties.name)}</a></li>`).join('')}</ul>`;
+    m.on('click',e=>{ L.DomEvent.stop(e); m.closeTooltip();
+      if(NS.isPhone()) NS.sheet(many?list():`<h3>${NS.esc(fs[0].properties.name)}</h3><p class="small muted">${NS.esc(fs[0].properties.address)}</p><a class="btn primary sm" href="#${fs[0].properties.dbn}">Open this school</a>`);
+      else if(many) L.popup().setLatLng([c[1],c[0]]).setContent(list()).openOn(map);
+      else location.hash=fs[0].properties.dbn; });
+    m.addTo(lay.others); });
+}
+addEventListener('hashchange',()=>{ map&&map.closePopup(); NS.sheet(null); if(NS.isPhone()) scrollTo({top:0}); });
 function empty(){ $('out').innerHTML=`<h1 style="font-size:clamp(26px,3.4vw,34px)">Who gets into a school?</h1><p class="muted">Search for any NYC public school to see the order in which applicants get offers, and where each priority group lives on the map.</p>`; $('legend').hidden=true; }
 
 function show(f){
@@ -89,11 +113,12 @@ function show(f){
   if(!placed){ map.setView(ll,NS.lastZoom(14),{animate:false}); placed=true; }
   else if(!map.getBounds().pad(-.1).contains(ll)) map.panTo(ll,{animate:true,duration:.4});
   const lg=$('legend'); lg.hidden=false;
-  lg.innerHTML='<b>Who has priority, by area</b>'+[['zone','Zone',lay.zone],['zone','Shared zone (dashed)',lay.shared],['district','District',lay.dist],['borough','Borough',lay.boro]].filter(x=>x[2].getLayers().length).map(([t,n])=>`<div class="k">${NS.reachBadge(t,n)}</div>`).join('')+(tiers.has('city')?`<div class="k">${NS.reachBadge('city','Rest of NYC')}</div>`:'');
+  lg.innerHTML='<b>Who has priority, by area</b>'+[['zone','Zone',lay.zone],['zone','Shared zone (dashed)',lay.shared],['district','District',lay.dist],['borough','Borough',lay.boro]].filter(x=>x[2].getLayers().length).map(([t,n])=>`<div class="k">${NS.reachBadge(t,n)}</div>`).join('')+(tiers.has('city')?`<div class="k">${NS.reachBadge('city','Rest of NYC')}</div>`:'')+`<div class="k small muted"><span class="sw" style="background:${P['ink-2']};opacity:.75;border-radius:50%"></span>Other schools: click to switch</div>`; NS.legendKey(lg);
 
   $('out').innerHTML=`<h1 style="font-size:clamp(26px,3.2vw,32px)">${NS.esc(s.name)}</h1>
    <p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
    <div style="display:flex;gap:6px;flex-wrap:wrap">${s.levels.map(NS.levelBadge).join('')}</div>
+   <button class="linkbtn mobonly" type="button" style="margin-top:10px" onclick="document.querySelector('.mapbox').scrollIntoView({behavior:'smooth'})">See priority areas on the map ↓</button>
    ${zinfo.length?`<div class="card tint" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:16px">Zone priority areas</h3><ul style="margin:0;padding-inline-start:18px;font-size:15px">${zinfo.map(z=>`<li>${z.sh?`Shared zone${z.where?' in '+NS.esc(z.where):''}: families choose ${z.others.length?'between this school and '+z.others.map(x=>NS.esc(NS.byDbn[x]?NS.byDbn[x].properties.name:x)).join(', '):''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`:`${z.d===s.dbn?'Main zone':'Zone of '+NS.esc(NS.byDbn[z.d]?NS.byDbn[z.d].properties.name:z.d)}${z.where?' ('+NS.esc(z.where)+')':''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`}</li>`).join('')}</ul></div>`:''}
    ${Object.keys(s.zoned||{}).length?'':`<div class="note" style="margin-top:12px">This school has <b>no attendance zone of its own</b>. Who gets in depends on the priority groups below.</div>`}
    ${home?`<p class="small" style="margin-top:12px">Showing where <b>your saved home</b> (${NS.esc(ctx.nta||'')}, District ${ctx.district}) falls on each ladder.</p>`:`<p class="small muted" style="margin-top:12px"><a href="index.html">Add where you live</a> to see where you stand on each list.</p>`}
