@@ -18,7 +18,7 @@
 </head>
 <body>
 <div id="hdr"></div>
-<main class="split" id="main">
+<main class="split explore" id="main">
   <section class="panel" aria-labelledby="h1">
     <div class="pad">
       <h1 id="h1" style="font-size:clamp(26px,3.4vw,34px)">Explore the map</h1>
@@ -74,6 +74,9 @@ function init(){
   $('lv').onclick=e=>{const b=e.target.closest('button');if(!b)return;lv=b.dataset.l;$('lv').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
   $('by').onclick=e=>{const b=e.target.closest('button');if(!b)return;by=b.dataset.b;$('by').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
   draw();
+  // phones: details open as a bottom card, and the map starts around your saved home
+  new MutationObserver(()=>{ if(NS.isPhone()&&$('info').innerHTML.trim()) NS.sheet($('info').innerHTML); }).observe($('info'),{childList:true,subtree:true});
+  if(NS.isPhone()){ try{ const h=JSON.parse(localStorage.getItem('ns-home')||'null'); if(h&&h.c) map.setView([h.c[1],h.c[0]],13,{animate:false}); }catch(e){} }
 }
 
 function colorFor(s){
@@ -92,7 +95,7 @@ function draw(){
   const lg=$('legend'); lg.hidden=false;
   if(by==='level') lg.innerHTML='<b>Level</b>'+['3K','K','MS','HS'].map(l=>`<div class="k"><span class="sw" style="background:${NS.levelColor(P,l)};border-radius:50%"></span>${l==='3K'?'3-K / Pre-K':NS.LEVELS[l].label}</div>`).join('');
   else lg.innerHTML=`<b>${by==='top'?'Top priority goes to':'Widest group admitted'}</b>`+['zone','district','borough','city'].map(t=>`<div class="k">${NS.reachBadge(t,{zone:'Zone residents',district:'District',borough:'Borough',city:'Anyone in NYC'}[t])}</div>`).join('');
-  lg.innerHTML+=`<div class="k small muted">${fs.length} schools shown</div>`;
+  lg.innerHTML+=`<div class="k small muted">${fs.length} schools shown</div>`; NS.legendKey(lg);
 }
 function showSchool(f){
   const s=f.properties;

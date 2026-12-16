@@ -193,3 +193,23 @@ NS.header = function(active){
 };
 NS.footer = () => `<footer class="foot"><div class="wrap"><p><b>NYC School Map</b> is an independent guide, not an official NYC Public Schools site. Admissions rules change each year: always confirm on <a href="https://www.myschools.nyc/en/">MySchools</a> before you apply.</p><p class="small">Data: NYC Public Schools MySchools directory (2026-27 programs and priority groups) and NYC Open Data (2024-25 school zones, school districts, borough and neighborhood boundaries). <a href="data.html">About the data</a> · <a href="data.html#developers">For developers and AI agents</a></p></div></footer>`;
 })();
+
+/* ---------- phone helpers ---------- */
+NS.isPhone = () => matchMedia('(max-width:820px)').matches;
+// add a "Key" toggle to a legend; collapsed by default on phones
+NS.legendKey = lg => {
+  if(lg.dataset.open==null) lg.dataset.open = NS.isPhone() ? '0' : '1';
+  const b=document.createElement('button'); b.className='keybtn'; b.type='button';
+  const set=()=>{ const o=lg.dataset.open==='1'; lg.classList.toggle('closed',!o); b.setAttribute('aria-expanded',o); b.textContent=o?'Key ▾':'Key ▸'; };
+  b.onclick=()=>{ lg.dataset.open = lg.dataset.open==='1'?'0':'1'; set(); };
+  lg.prepend(b); set();
+};
+// bottom card for a tapped map point (phones)
+NS.sheet = html => {
+  let s=document.getElementById('sheet');
+  if(!html){ if(s) s.remove(); return; }
+  if(!s){ s=document.createElement('div'); s.id='sheet'; s.className='sheet'; s.setAttribute('role','dialog'); s.setAttribute('aria-label','Selected place'); document.body.appendChild(s); }
+  s.innerHTML=`<button class="x" aria-label="Close">×</button>${html}`;
+  s.querySelector('.x').onclick=()=>NS.sheet(null);
+  s.querySelector('a,button:not(.x)')?.focus({preventScroll:true});
+};

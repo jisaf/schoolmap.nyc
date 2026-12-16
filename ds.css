@@ -163,3 +163,43 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .foot p{max-width:80ch}
 @media(max-width:560px){.top{flex-wrap:wrap;gap:6px}.top nav{margin-inline-start:0;width:100%}.top nav a{padding:8px}}
 .bpop{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:6px}.bpop li{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+/* ---------- phone ---------- */
+.mobonly{display:none}
+.legend .keybtn{display:none}
+.sheet{position:fixed;z-index:1200;left:8px;right:8px;bottom:8px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:14px 16px 16px;max-height:55dvh;overflow:auto}
+.sheet .x{all:unset;position:absolute;top:6px;right:8px;width:40px;height:40px;display:grid;place-items:center;font-size:22px;cursor:pointer;border-radius:50%}
+.sheet .x:focus-visible{outline:3px solid var(--focus)}
+.sheet h3{margin:0 40px 8px 0;font-size:17px}
+.sheet ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.sheet li{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.sheet li a{font-weight:700}
+.fab{position:fixed;z-index:1100;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));display:none;gap:8px;align-items:center;background:var(--ink);color:var(--bg);border:0;border-radius:999px;padding:12px 20px;font:700 15px var(--font);box-shadow:var(--shadow);cursor:pointer;min-height:48px}
+.fab:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.locbtn{margin-top:8px}
+@media(max-width:820px){
+  .mobonly{display:revert}
+  /* Find schools: list first, map on demand */
+  .split.find{grid-template-rows:auto}
+  .split.find>.mapbox{position:fixed;inset:0;height:100dvh;visibility:hidden;pointer-events:none;z-index:-1}
+  body.showmap .split.find>.mapbox{visibility:visible;pointer-events:auto;z-index:1000}
+  body.showmap{overflow:hidden}
+  body.hasres .fab{display:inline-flex}
+  body.showmap .fab{display:inline-flex}
+  .find .panel .pad{padding-bottom:90px}
+  /* compact key */
+  .legend .keybtn{all:unset;display:flex;align-items:center;gap:6px;font:700 14px var(--font);cursor:pointer;min-height:36px}
+  .legend.closed>:not(.keybtn){display:none}
+  .legend.closed{padding:4px 12px}
+  .legend{bottom:calc(84px + env(safe-area-inset-bottom))}
+  /* school page: words first, map below */
+  .split.schoolp{grid-template-rows:auto 48dvh}
+  .split.schoolp>.mapbox{order:1;position:relative;top:auto}
+  .split.schoolp>.mapbox .legend{bottom:12px}
+  /* explore: map not sticky so the panel scrolls naturally */
+  .split.explore>.mapbox{height:58dvh}
+}
+@media(max-width:820px){ body.showmap .sheet{bottom:calc(76px + env(safe-area-inset-bottom))} }
+.linkbtn{all:unset;color:var(--brand);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:15px;font-weight:600}
+.linkbtn:focus-visible{outline:3px solid var(--focus)}
+@media(max-width:820px){ button.linkbtn.mobonly{display:inline-block;min-height:32px} }

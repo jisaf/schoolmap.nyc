@@ -41,11 +41,12 @@
 .toprow{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .linkbtn{all:unset;color:var(--brand);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:15px;font-weight:600}
 .linkbtn:focus-visible{outline:3px solid var(--focus)}
+.compact .locbtn{display:none}
 </style>
 </head>
 <body>
 <div id="hdr"></div>
-<main class="split" id="main">
+<main class="split find" id="main">
   <section class="panel" aria-labelledby="h1">
     <div class="pad" id="panel">
       <div id="intro">
@@ -58,7 +59,8 @@
         <label for="q">2. Where you live</label>
         <input id="q" class="input" placeholder="Neighborhood or street address" autocomplete="off">
         <ul id="sugg" class="suggest" hidden></ul>
-        <small class="muted" id="qhint">Type a neighborhood or address, or tap the map.</small>
+        <small class="muted" id="qhint">Type a neighborhood or address, or pick a spot on the map.</small>
+        <div class="chips locbtn"><button class="btn sm" id="geo" type="button">◎ Use my location</button><button class="btn sm mobonly" id="pick" type="button">Pick on the map</button></div>
       </div>
       <div id="out" aria-live="polite"></div>
     </div>
@@ -69,6 +71,7 @@
     <div class="legend" id="legend" hidden></div>
   </section>
 </main>
+<button class="fab" id="fab" type="button" aria-controls="main">Show map</button>
 <div id="ftr"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>window.L||document.write('<script src="vendor/leaflet.js"><\/script>')</script>
@@ -84,7 +87,7 @@ const STAGES=[
   {id:'ms',lvl:'MS',cls:'middle',t:'Middle school',s:'Entering 6th grade'},
   {id:'hs',lvl:'HS',cls:'high',t:'High school',s:'Entering 9th grade'}];
 const ORDER=['zone','district','borough','city','no'];
-let map,P,pin,ctx=null,stage=null,layers={},openTier=null,F={interest:null,method:null};
+let picking=false,map,P,pin,ctx=null,stage=null,layers={},openTier=null,F={interest:null,method:null};
 const st=()=>STAGES.find(x=>x.id===stage);
 
 function drawStages(){ $('stages').innerHTML=STAGES.map(x=>`<button class="stg ${x.cls}" aria-pressed="${x.id===stage}" data-s="${x.id}"><b>${x.t}</b><span>${x.s}</span></button>`).join(''); }
@@ -106,11 +109,24 @@ function init(){
     b.onclick=()=>{map.closePopup(); setHome(c);};
     L.popup({closeButton:true}).setLatLng(e.latlng).setContent(b).openOn(map);
   });
+  $('geo').onclick=()=>{ if(!navigator.geolocation){ $('qhint').textContent='Your browser can’t share location. Type a neighborhood or address instead.'; return; }
+    $('geo').textContent='Finding you…';
+    navigator.geolocation.getCurrentPosition(p=>{ $('geo').textContent='◎ Use my location'; setHome([p.coords.longitude,p.coords.latitude],true); },
+      ()=>{ $('geo').textContent='◎ Use my location'; $('qhint').textContent='Couldn’t get your location. Type a neighborhood or address, or pick on the map.'; },{enableHighAccuracy:false,timeout:10000,maximumAge:600000}); };
+  $('pick').onclick=()=>{ picking=true; showMap(true); };
+  $('fab').onclick=()=>showMap(!document.body.classList.contains('showmap'));
+  addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.body.classList.contains('showmap')) showMap(false); });
   NS.searchBox($('q'),$('sugg'),it=>{ if(it.dbn){ location.href='school.html#'+it.dbn; } else setHome(it.center,true); });
   addEventListener('hashchange',route);
   let saved=null; try{saved=JSON.parse(localStorage.getItem('ns-home')||'null')}catch(e){}
   if(!location.hash && saved&&saved.stage) history.replaceState(null,'','#'+saved.stage);
   route(); if(saved&&saved.c) setHome(saved.c,true);
+}
+function showMap(on){
+  document.body.classList.toggle('showmap',on); NS.sheet(null);
+  $('fab').textContent=on?(ctx?'Show list':'Back'):'Show map';
+  if(on){ setTimeout(()=>{ map.invalidateSize(); if(ctx) map.setView([ctx.lat,ctx.lng],Math.max(map.getZoom(),14),{animate:false}); },0); }
+  else { picking=false; }
 }
 async function route(){
   const h=location.hash.slice(1); stage=STAGES.some(x=>x.id===h)?h:stage; drawStages();
@@ -120,12 +136,13 @@ function save(){ try{localStorage.setItem('ns-home',JSON.stringify({c:ctx?[ctx.l
 function setHome(c,fly){
   const x=NS.locate(c[0],c[1]);
   if(!x.inCity){ $('qhint').textContent='That spot is outside the five boroughs. Try a place in New York City.'; return; }
-  ctx=x; save(); $('hint').hidden=true; $('qhint').textContent='Type a neighborhood or address, or tap the map.';
+  ctx=x; save(); $('hint').hidden=true; $('qhint').textContent='Type a neighborhood or address, or pick a spot on the map.';
   if(pin) pin.setLatLng([c[1],c[0]]); else { pin=L.marker([c[1],c[0]],{icon:NS.pinIcon(),keyboard:false,zIndexOffset:1000,draggable:true,title:'Your home (drag to move)'}).addTo(map);
     pin.on('dragend',()=>{const ll=pin.getLatLng(); setHome([ll.lng,ll.lat]);}); }
   layers.dist.clearLayers(); const d=NS.data.districts.features.find(f=>+f.properties.district===ctx.district); if(d) layers.dist.addData(d);
   if(fly) map.flyTo([c[1],c[0]],14,{duration:.6});
   render();
+  if(picking&&NS.isPhone()){ showMap(false); scrollTo({top:0}); }
 }
 
 /* ---------- rendering ---------- */
@@ -187,7 +204,7 @@ const chip=(k,v,n)=>`<button class="chip" data-f="${k}" data-v="${NS.esc(v)}" ar
 
 function render(){
   const S=st();
-  $('panel').classList.toggle('compact',!!(S&&ctx));
+  $('panel').classList.toggle('compact',!!(S&&ctx)); document.body.classList.toggle('hasres',!!(S&&ctx));
   if(ctx) $('q').placeholder=ctx.nta?ctx.nta+' (change)':'Change location';
   if(!S||!ctx){ $('out').innerHTML=''; $('intro').hidden=false; drawPoints(null); return; }
   $('intro').hidden=true;
@@ -229,10 +246,12 @@ function drawPoints(by){
     if(B.rs.some(({r})=>r.ps.some(p=>/G&T/.test(p.method||'')))) L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+4,color:P.ink,weight:2,fill:false,interactive:false}).addTo(layers.pts);
     const tip=B.rs.map(({r,t})=>`${NS.esc(r.s.name)} · ${NS.TIERS[t].short}`).join('<br>')+(many?'<br><i>Shared building · click to choose</i>':'');
     const m=L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+(many&&t!=='no'?1.5:0),color:t==='no'?col.no:P.bg,weight:many?3:1.5,fillColor:col[t],fillOpacity:t==='no'?0:1}).bindTooltip(tip,{direction:'top'});
-    if(many) m.bindPopup(`<b>${B.rs.length} schools in this building</b><ul class="bpop">${B.rs.map(({r,t})=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}</li>`).join('')}</ul>`);
-    m.on('popupopen',()=>m.closeTooltip()); m.on('click',e=>{L.DomEvent.stop(e); if(many) m.openPopup(); else location.href='school.html#'+B.rs[0].r.s.dbn;}).addTo(layers.pts); });
+    const pop=many&&(`<b>${B.rs.length} schools in this building</b><ul class="bpop">${B.rs.map(({r,t})=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}</li>`).join('')}</ul>`);
+    m.on('click',e=>{L.DomEvent.stop(e);
+      if(NS.isPhone()){ m.closeTooltip(); NS.sheet(`<h3>${many?B.rs.length+' schools in this building':'School'}</h3><ul>${B.rs.map(({r,t})=>{const x=r.best.st;return `<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}${x.order&&x.of?`<span class="small muted">Group ${x.order} of ${x.of}</span>`:''}</li>`}).join('')}</ul>`); return; }
+      m.closeTooltip(); if(many) L.popup().setLatLng([c[1],c[0]]).setContent(pop).openOn(map); else location.href='school.html#'+B.rs[0].r.s.dbn;}).addTo(layers.pts); });
   lg.hidden=false;
-  lg.innerHTML=`<b>Your priority</b>${ORDER.filter(t=>by[t].length).map(t=>`<div class="k">${NS.reachBadge(t,NS.TIERS[t].short)}</div>`).join('')}<div class="k small muted"><span class="sw" style="border:2px dashed ${P.brand}"></span>Your district</div>${ORDER.some(t=>by[t].some(r=>r.ps.some(p=>/G&T/.test(p.method||''))))?`<div class="k small muted"><span class="sw" style="border:2px solid ${P.ink};border-radius:50%"></span>Gifted &amp; Talented</div>`:''}`;
+  lg.innerHTML=`<b>Your priority</b>${ORDER.filter(t=>by[t].length).map(t=>`<div class="k">${NS.reachBadge(t,NS.TIERS[t].short)}</div>`).join('')}<div class="k small muted"><span class="sw" style="border:2px dashed ${P.brand}"></span>Your district</div>${ORDER.some(t=>by[t].some(r=>r.ps.some(p=>/G&T/.test(p.method||''))))?`<div class="k small muted"><span class="sw" style="border:2px solid ${P.ink};border-radius:50%"></span>Gifted &amp; Talented</div>`:''}`; NS.legendKey(lg);
 }
 NS.onTheme(()=>location.reload());
 }
