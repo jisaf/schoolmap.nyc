@@ -39,7 +39,8 @@
     "zoned": "Map of zone layer (es|ms|hs) -> zone_ids where this school is the zoned school. Empty = no attendance zone of its own",
     "reach": "Per level: widest = widest geographic group admitted; top = highest-priority geographic group (zone|district|borough|city)",
     "program_count": "Number of programs",
-    "myschools_id": "Id in the MySchools directory"
+    "myschools_id": "Id in the MySchools directory",
+    "stats": "Optional. Official NYC School Quality Snapshot figures as shown on MySchools: students (enrollment), size (small <500, medium 500-999, large 1000+), instruction / climate / families ratings (1 Not Meeting Target, 2 Fair, 3 Good, 4 Excellent), graduation and college_career (% , high schools), parents_satisfied and feel_safe (% of survey respondents), snapshot_url. Not a ranking."
    }
   },
   "data/programs/{level}.json": {
@@ -72,7 +73,7 @@
   },
   "data/zones-es.json": {
    "type": "FeatureCollection<Polygon>",
-   "count": 770,
+   "count": 740,
    "fields": {
     "zone_id": "Stable id within this release",
     "dbns": "Zoned school(s); more than one = shared or split zone",
@@ -83,12 +84,12 @@
   },
   "data/zones-ms.json": {
    "type": "FeatureCollection<Polygon>",
-   "count": 279,
+   "count": 266,
    "fields": "same as zones-es"
   },
   "data/zones-hs.json": {
    "type": "FeatureCollection<Polygon>",
-   "count": 78,
+   "count": 76,
    "fields": "same as zones-es; most of the city is 'Citywide High School Choice'"
   },
   "data/districts.json": {

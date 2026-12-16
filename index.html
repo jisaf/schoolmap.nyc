@@ -232,6 +232,7 @@ function item(r){
   const x=r.best.st, n=r.ps.length;
   return `<li class="row"><a class="t" href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a><span class="small muted">${r.mi<1.2?Math.max(1,Math.round(r.mi*20))+' min walk':r.mi.toFixed(1)+' mi'}</span>
   <div class="meta">${NS.reachBadge(x.tier,NS.TIERS[x.tier].short)}<span>${x.order&&x.groups!==0?`Group ${x.order} of ${x.of}`:''}${n>1?` · ${n} programs`:''}${x.maybe&&x.maybe.conditions.includes('sibling')&&x.tier!=='zone'?' · higher with a sibling there':''}</span></div>
+  ${NS.statLine(r.s)?`<div class="meta small muted">${NS.statLine(r.s)}</div>`:''}
   ${x.odds?`<div class="meta">Last year: ${NS.esc(x.odds.replace(/ last year\.?$/,'.'))}</div>`:''}</li>`;
 }
 function drawPoints(by){
@@ -242,16 +243,16 @@ function drawPoints(by){
   const bld=new Map();
   ORDER.forEach(t=>by[t].forEach(r=>{const k=r.f.geometry.coordinates.join(','); if(!bld.has(k)) bld.set(k,{c:r.f.geometry.coordinates,t,rs:[]}); bld.get(k).rs.push({r,t});}));
   [...bld.values()].sort((a,b)=>ORDER.indexOf(b.t)-ORDER.indexOf(a.t)).forEach(B=>{ const c=B.c, t=B.t, many=B.rs.length>1;
-    const rad=t==='zone'?8:t==='no'?3:5.5;
+    const rad=t==='no'?3:Math.max(...B.rs.map(({r})=>NS.sizeR(r.s,5.5)));
     if(B.rs.some(({r})=>r.ps.some(p=>/G&T/.test(p.method||'')))) L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+4,color:P.ink,weight:2,fill:false,interactive:false}).addTo(layers.pts);
-    const tip=B.rs.map(({r,t})=>`${NS.esc(r.s.name)} · ${NS.TIERS[t].short}`).join('<br>')+(many?'<br><i>Shared building · click to choose</i>':'');
+    const tip=B.rs.map(({r,t})=>`${NS.esc(r.s.name)} · ${NS.TIERS[t].short}${NS.statLine(r.s)?'<br><span style="opacity:.8">'+NS.statLine(r.s)+'</span>':''}`).join('<br>')+(many?'<br><i>Shared building · click to choose</i>':'');
     const m=L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+(many&&t!=='no'?1.5:0),color:t==='no'?col.no:P.bg,weight:many?3:1.5,fillColor:col[t],fillOpacity:t==='no'?0:1}).bindTooltip(tip,{direction:'top'});
     const pop=many&&(`<b>${B.rs.length} schools in this building</b><ul class="bpop">${B.rs.map(({r,t})=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}</li>`).join('')}</ul>`);
     m.on('click',e=>{L.DomEvent.stop(e);
-      if(NS.isPhone()){ m.closeTooltip(); NS.sheet(`<h3>${many?B.rs.length+' schools in this building':'School'}</h3><ul>${B.rs.map(({r,t})=>{const x=r.best.st;return `<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}${x.order&&x.of?`<span class="small muted">Group ${x.order} of ${x.of}</span>`:''}</li>`}).join('')}</ul>`); return; }
+      if(NS.isPhone()){ m.closeTooltip(); NS.sheet(`<h3>${many?B.rs.length+' schools in this building':'School'}</h3><ul>${B.rs.map(({r,t})=>{const x=r.best.st;return `<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}${x.order&&x.of?`<span class="small muted">Group ${x.order} of ${x.of}</span>`:''}${NS.statLine(r.s)?`<span class="small muted" style="flex-basis:100%">${NS.statLine(r.s)}</span>`:''}</li>`}).join('')}</ul>`); return; }
       m.closeTooltip(); if(many) L.popup().setLatLng([c[1],c[0]]).setContent(pop).openOn(map); else location.href='school.html#'+B.rs[0].r.s.dbn;}).addTo(layers.pts); });
   lg.hidden=false;
-  lg.innerHTML=`<b>Your priority</b>${ORDER.filter(t=>by[t].length).map(t=>`<div class="k">${NS.reachBadge(t,NS.TIERS[t].short)}</div>`).join('')}<div class="k small muted"><span class="sw" style="border:2px dashed ${P.brand}"></span>Your district</div>${ORDER.some(t=>by[t].some(r=>r.ps.some(p=>/G&T/.test(p.method||''))))?`<div class="k small muted"><span class="sw" style="border:2px solid ${P.ink};border-radius:50%"></span>Gifted &amp; Talented</div>`:''}`; NS.legendKey(lg);
+  lg.innerHTML=`<b>Your priority</b>${ORDER.filter(t=>by[t].length).map(t=>`<div class="k">${NS.reachBadge(t,NS.TIERS[t].short)}</div>`).join('')}<div class="k small muted"><span class="sw" style="border:2px dashed ${P.brand}"></span>Your district</div>${ORDER.some(t=>by[t].some(r=>r.ps.some(p=>/G&T/.test(p.method||''))))?`<div class="k small muted"><span class="sw" style="border:2px solid ${P.ink};border-radius:50%"></span>Gifted &amp; Talented</div>`:''}<div class="k small muted"><span class="sizekey"><i style="width:7px;height:7px"></i><i style="width:11px;height:11px"></i><i style="width:17px;height:17px"></i></span>Dot size: number of students</div>`; NS.legendKey(lg);
 }
 NS.onTheme(()=>location.reload());
 }

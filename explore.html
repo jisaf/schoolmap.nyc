@@ -104,6 +104,7 @@ function showSchool(f){
     <div class="meta">${r.top?`Top priority: ${NS.reachBadge(r.top==='other'?'city':r.top,{zone:'Zone',district:'District',borough:'Borough',city:'Citywide',other:'Special'}[r.top])}`:'No priority groups listed'}</div></li>`}).join('');
   const z=Object.entries(s.zoned||{}).map(([k,v])=>({es:'Elementary',ms:'Middle',hs:'High'}[k])).join(', ');
   $('info').innerHTML=`<h3>${NS.esc(s.name)}</h3><p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
+   ${NS.statLine(s)?`<p class="small">${NS.statLine(s)}</p>`:''}
    <p class="small">${z?`Has an attendance zone (${z}).`:'<b>No attendance zone.</b> Admission is by priority group, not by address alone.'}</p>
    <ul class="list">${lines}</ul><p style="margin:8px 0 0"><a href="school.html#${s.dbn}">Admissions priorities →</a></p>`;
 }

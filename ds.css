@@ -203,3 +203,13 @@ details>summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;alig
 .linkbtn{all:unset;color:var(--brand);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:15px;font-weight:600}
 .linkbtn:focus-visible{outline:3px solid var(--focus)}
 @media(max-width:820px){ button.linkbtn.mobonly{display:inline-block;min-height:32px} }
+.glance{margin-top:12px}
+.glance .nums{display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 10px}
+.glance .nums b{display:block;font-size:24px;line-height:1.1}
+.glance .nums span{font-size:13px;color:var(--ink-2)}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) auto 96px;gap:10px;align-items:center;font-size:14px;padding:3px 0}
+.meter .mb{display:inline-flex;gap:3px}
+.meter .mb i{width:18px;height:8px;border-radius:4px;background:var(--bg-3)}
+.meter .mb i.on{background:var(--ink)} .meter .mb i.q2{background:var(--ink-2)} .meter .mb i.q1{background:var(--r-no)}
+.meter .mv{font-weight:700;font-size:13px}
+.sizekey{display:inline-flex;align-items:center;gap:4px}.sizekey i{display:inline-block;border-radius:50%;background:var(--ink-2)}

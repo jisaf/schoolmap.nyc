@@ -95,6 +95,20 @@ for p,lvl in PROC.items():
             'type':(s.get('school_type') or {}).get('name'),'lat':lat,'lng':lng,
             'grades':{}, 'home_based':home_based, 'accessibility':r.get('accessibility'),'overview':tidy(r.get('overview'))[:600],'myschools_id':r['id']})
         if lat and not rec['lat']: rec['lat'],rec['lng']=lat,lng
+        # official School Quality Snapshot figures that MySchools shows (first process that has them wins)
+        st=rec.setdefault('stats',{})
+        def put(k,v):
+            if v not in (None,'',[],{}) and k not in st: st[k]=v
+        try: put('students',int(str(r.get('total_enrollment') or '').replace(',','')))
+        except ValueError: pass
+        put('enrollment_range',r.get('enrollment_range'))
+        for k,src in (('instruction','instruction_and_performance_rating'),('climate','safety_and_school_climate_rating'),('families','relationships_with_families_rating')):
+            v=r.get(src)
+            if isinstance(v,dict) and v.get('score'): put(k,int(v['score']))
+        for k,src in (('graduation','stat_graduation'),('college_career','stat_enroll_college_career'),('parents_satisfied','stat_parents_satisfaction'),('feel_safe','stat_safety')):
+            put(k,r.get(src))
+        m=re.search(r'href="(https://tools\.nycenet\.edu/snapshot/[^"?]+)',(r.get('performance_labels') or {}).get('school_quality_snapshot_html') or '')
+        if m: put('snapshot_url',m.group(1))
         if lvl not in rec['levels']: rec['levels'].append(lvl)
         if r.get('grades_description'): rec['grades'][lvl]=tidy(r['grades_description'])
         if not r['programs'] and lvl in ('3K','PK'):
@@ -192,6 +206,14 @@ for dbn,s in schools.items():
            'address':s['address'],'type':s['type'],'levels':s['levels'],'grades':s['grades'],
            'zoned':{k:v for k,v in zone_meta.get(dbn,{}).items()},'reach':reach,'program_count':len(ps),
            'accessibility':s['accessibility'],'myschools_id':s['myschools_id']}
+    st=s.get('stats') or {}
+    if st:
+        n=st.get('students'); rg=st.get('enrollment_range') or ''
+        lo=int(re.match(r'(\d+)',rg).group(1)) if re.match(r'\d+',rg) else None
+        base=n if n is not None else lo
+        if base is not None: st['size']='small' if base<500 else 'medium' if base<1000 else 'large'
+        st.pop('enrollment_range',None)
+        props['stats']=st
     if s.get('home_based'): props['home_based']=True
     if not props['grades']: del props['grades']
     if not props['zoned']: del props['zoned']

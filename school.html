@@ -63,6 +63,18 @@ function init(){
   try{const s=JSON.parse(localStorage.getItem('ns-home')||'null'); if(s){home=s.c; ctx=NS.locate(home[0],home[1]);}}catch(e){}
   addEventListener('hashchange',route); route();
 }
+function glance(s){
+  const t=s.stats; if(!t) return '';
+  const hs=s.levels.includes('HS');
+  const nums=[[t.students!=null?t.students.toLocaleString():null,'students'+(t.size?` (${t.size})`:'')],
+    hs?[t.graduation!=null?t.graduation+'%':null,'graduate in 4 years']:[t.parents_satisfied!=null?t.parents_satisfied+'%':null,'of families satisfied'],
+    hs?[t.college_career!=null?t.college_career+'%':null,'go on to college or career programs']:[t.feel_safe!=null?t.feel_safe+'%':null,'of students feel safe']].filter(x=>x[0]);
+  const any=t.instruction||t.climate||t.families;
+  return `<div class="card glance"><h3 style="margin:0 0 4px;font-size:16px">At a glance</h3>
+    ${nums.length?`<div class="nums">${nums.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>`:''}
+    ${any?NS.meter('Instruction and performance',t.instruction)+NS.meter('Safety and school climate',t.climate)+NS.meter('Relationships with families',t.families):''}
+    <p class="small muted" style="margin:8px 0 0">NYC Public Schools’ own ratings from the School Quality Snapshot, as shown on MySchools. They describe this school against city targets; they are not a ranking.${t.snapshot_url?` <a href="${t.snapshot_url}" target="_blank" rel="noopener">Full snapshot</a>`:''}</p></div>`;
+}
 function route(){ const d=location.hash.slice(1); if(NS.byDbn[d]){ show(NS.byDbn[d]); drawOthers(NS.byDbn[d]); if(!NS.isPhone()) $('out').closest('.panel').scrollTop=0; } else empty(); }
 // other schools stay on the map so you can jump between them
 const STAGE_LV={'3k':'3K',prek:'PK',k:'K',ms:'MS',hs:'HS'};
@@ -76,8 +88,8 @@ function drawOthers(cur){
   NS.data.schools.features.forEach(f=>{ if(!f.properties.levels.includes(lv)) return; const k=f.geometry.coordinates.join(','); if(!bld.has(k)) bld.set(k,[]); bld.get(k).push(f); });
   const early=lv==='3K'||lv==='PK';
   bld.forEach(fs=>{ const c=fs[0].geometry.coordinates, many=fs.length>1;
-    const m=L.circleMarker([c[1],c[0]],{pane:'others',radius:early?3.5:5,color:P.bg,weight:many?2.5:1.5,fillColor:P['ink-2'],fillOpacity:.75})
-      .bindTooltip(fs.map(f=>NS.esc(f.properties.name)).join('<br>'),{direction:'top'});
+    const m=L.circleMarker([c[1],c[0]],{pane:'others',radius:early?3.5:Math.max(...fs.map(f=>NS.sizeR(f.properties,5))),color:P.bg,weight:many?2.5:1.5,fillColor:P['ink-2'],fillOpacity:.75})
+      .bindTooltip(fs.map(f=>NS.esc(f.properties.name)+(NS.statLine(f.properties)?'<br><span style="opacity:.8">'+NS.statLine(f.properties)+'</span>':'')).join('<br>'),{direction:'top'});
     const list=()=>`<b>${fs.length} schools in this building</b><ul class="bpop">${fs.map(f=>`<li><a href="#${f.properties.dbn}">${NS.esc(f.properties.name)}</a></li>`).join('')}</ul>`;
     m.on('click',e=>{ L.DomEvent.stop(e); m.closeTooltip();
       if(NS.isPhone()) NS.sheet(many?list():`<h3>${NS.esc(fs[0].properties.name)}</h3><p class="small muted">${NS.esc(fs[0].properties.address)}</p><a class="btn primary sm" href="#${fs[0].properties.dbn}">Open this school</a>`);
@@ -118,6 +130,7 @@ function show(f){
   $('out').innerHTML=`<h1 style="font-size:clamp(26px,3.2vw,32px)">${NS.esc(s.name)}</h1>
    <p class="small muted">${NS.esc(s.dbn)} · District ${s.district??'—'} · ${NS.esc(s.address)}</p>
    <div style="display:flex;gap:6px;flex-wrap:wrap">${s.levels.map(NS.levelBadge).join('')}</div>
+   ${glance(s)}
    <button class="linkbtn mobonly" type="button" style="margin-top:10px" onclick="document.querySelector('.mapbox').scrollIntoView({behavior:'smooth'})">See priority areas on the map ↓</button>
    ${zinfo.length?`<div class="card tint" style="margin-top:12px"><h3 style="margin:0 0 6px;font-size:16px">Zone priority areas</h3><ul style="margin:0;padding-inline-start:18px;font-size:15px">${zinfo.map((z,i)=>`<li>${z.sh?`Shared zone${z.where?' in '+NS.esc(z.where):''}: families choose ${z.others.length?'between this school and '+z.others.map(x=>NS.esc(NS.byDbn[x]?NS.byDbn[x].properties.name:x)).join(', '):''}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`:`${z.home?`Main zone, around the school${z.where?' ('+NS.esc(z.where)+')':''}`:z.d===s.dbn?`Separate small part of this school’s zone${z.where?' in '+NS.esc(z.where):''}, away from the main zone`:'Zone of '+NS.esc(NS.byDbn[z.d]?NS.byDbn[z.d].properties.name:z.d)+(z.where?' ('+NS.esc(z.where)+')':'')}${z.remarks?'. <span class="muted">'+NS.esc(z.remarks)+'</span>':''}`} <button class="linkbtn" style="font-size:14px" type="button" data-zi="${i}">Show on map</button></li>`).join('')}</ul></div>`:''}
    ${Object.keys(s.zoned||{}).length?'':`<div class="note" style="margin-top:12px">This school has <b>no attendance zone of its own</b>. Who gets in depends on the priority groups below.</div>`}

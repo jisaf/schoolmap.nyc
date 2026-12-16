@@ -213,3 +213,12 @@ NS.sheet = html => {
   s.querySelector('.x').onclick=()=>NS.sheet(null);
   s.querySelector('a,button:not(.x)')?.focus({preventScroll:true});
 };
+
+/* ---------- size & quality (official School Quality Snapshot via MySchools) ---------- */
+NS.RATING = ['', 'Not meeting target', 'Fair', 'Good', 'Excellent'];
+NS.sizeR = (s, base=5) => { const z=s&&s.stats&&s.stats.size; return z==='large'?base+3:z==='medium'?base+1:z==='small'?base-1:base; };
+NS.statLine = s => { const t=s&&s.stats; if(!t) return ''; const a=[];
+  if(t.students!=null) a.push(`${t.students.toLocaleString()} students`);
+  if(t.instruction) a.push(`Instruction: ${NS.RATING[t.instruction]}`);
+  return a.join(' · '); };
+NS.meter = (label, v) => `<div class="meter"><span class="ml">${label}</span><span class="mb" role="img" aria-label="${label}: ${NS.RATING[v]||'not rated'}">${[1,2,3,4].map(i=>`<i class="${v&&i<=v?'on q'+v:''}"></i>`).join('')}</span><span class="mv">${v?NS.RATING[v]:'Not rated'}</span></div>`;
