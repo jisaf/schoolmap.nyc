@@ -163,6 +163,8 @@ NS.lastZoom = def => { try{const z=+sessionStorage.getItem('ns-zoom'); return z>
 NS.color = name => { const el=document.createElement('i'); el.style.color=`var(${name})`; el.style.display='none'; document.body.appendChild(el); const c=getComputedStyle(el).color; el.remove(); return c; };
 NS.palette = () => Object.fromEntries(['--water','--land','--land-line','--ink','--ink-2','--bg','--line','--brand','--accent','--early','--elem','--middle','--high','--r-zone','--r-district','--r-borough','--r-city','--r-no','--bg-3'].map(n=>[n.slice(2),NS.color(n)]));
 NS.makeMap = function(el, opts={}){
+  const touch=matchMedia('(pointer:coarse)').matches;
+  L.Canvas.prototype.options.tolerance = touch?14:2; // bigger hit area for fingers, in every pane's canvas
   const map=L.map(el,{zoomControl:true,preferCanvas:true,minZoom:10,maxZoom:18,zoomSnap:.25,
     maxBounds:[[40.40,-74.40],[41.00,-73.55]],attributionControl:true});
   map.attributionControl.setPrefix(false).addAttribution('NYC Open Data · NYC Public Schools (MySchools)');
@@ -222,3 +224,6 @@ NS.statLine = s => { const t=s&&s.stats; if(!t) return ''; const a=[];
   if(t.instruction) a.push(`Instruction: ${NS.RATING[t.instruction]}`);
   return a.join(' · '); };
 NS.meter = (label, v) => `<div class="meter"><span class="ml">${label}</span><span class="mb" role="img" aria-label="${label}: ${NS.RATING[v]||'not rated'}">${[1,2,3,4].map(i=>`<i class="${v&&i<=v?'on q'+v:''}"></i>`).join('')}</span><span class="mv">${v?NS.RATING[v]:'Not rated'}</span></div>`;
+
+// on touch screens a hover tooltip turns the first tap into "show tooltip"; skip them there
+NS.tip = (layer, html, opts={}) => (!opts.permanent && matchMedia('(pointer:coarse)').matches) ? layer : layer.bindTooltip(html, opts);

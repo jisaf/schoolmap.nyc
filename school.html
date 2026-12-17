@@ -88,8 +88,7 @@ function drawOthers(cur){
   NS.data.schools.features.forEach(f=>{ if(!f.properties.levels.includes(lv)) return; const k=f.geometry.coordinates.join(','); if(!bld.has(k)) bld.set(k,[]); bld.get(k).push(f); });
   const early=lv==='3K'||lv==='PK';
   bld.forEach(fs=>{ const c=fs[0].geometry.coordinates, many=fs.length>1;
-    const m=L.circleMarker([c[1],c[0]],{pane:'others',radius:early?3.5:Math.max(...fs.map(f=>NS.sizeR(f.properties,5))),color:P.bg,weight:many?2.5:1.5,fillColor:P['ink-2'],fillOpacity:.75})
-      .bindTooltip(fs.map(f=>NS.esc(f.properties.name)+(NS.statLine(f.properties)?'<br><span style="opacity:.8">'+NS.statLine(f.properties)+'</span>':'')).join('<br>'),{direction:'top'});
+    const m=NS.tip(L.circleMarker([c[1],c[0]],{pane:'others',radius:early?3.5:Math.max(...fs.map(f=>NS.sizeR(f.properties,5))),color:P.bg,weight:many?2.5:1.5,fillColor:P['ink-2'],fillOpacity:.75}),fs.map(f=>NS.esc(f.properties.name)+(NS.statLine(f.properties)?'<br><span style="opacity:.8">'+NS.statLine(f.properties)+'</span>':'')).join('<br>'),{direction:'top'});
     const list=()=>`<b>${fs.length} schools in this building</b><ul class="bpop">${fs.map(f=>`<li><a href="#${f.properties.dbn}">${NS.esc(f.properties.name)}</a></li>`).join('')}</ul>`;
     m.on('click',e=>{ L.DomEvent.stop(e); m.closeTooltip();
       if(NS.isPhone()) NS.sheet(many?list():`<h3>${NS.esc(fs[0].properties.name)}</h3><p class="small muted">${NS.esc(fs[0].properties.address)}</p><a class="btn primary sm" href="#${fs[0].properties.dbn}">Open this school</a>`);
@@ -118,7 +117,7 @@ function show(f){
   const boros=new Set(); ps.forEach(p=>p.groups.forEach(g=>{if(g.tier==='borough')(g.boroughs||[s.borough]).forEach(x=>boros.add(x))}));
   NS.data.boroughs.features.filter(x=>boros.has(x.properties.boroname)).forEach(x=>lay.boro.addData(x));
   const c=f.geometry.coordinates;
-  L.circleMarker([c[1],c[0]],{pane:'pts',radius:10,color:P.bg,weight:3,fillColor:P.ink,fillOpacity:1}).bindTooltip(NS.esc(s.name),{permanent:true,direction:'top',offset:[0,-8]}).addTo(lay.pt);
+  NS.tip(L.circleMarker([c[1],c[0]],{pane:'pts',radius:10,color:P.bg,weight:3,fillColor:P.ink,fillOpacity:1}),NS.esc(s.name),{permanent:true,direction:'top',offset:[0,-8]}).addTo(lay.pt);
   if(home) L.marker([home[1],home[0]],{icon:NS.pinIcon(),pane:'home',keyboard:false}).bindTooltip('Your home').addTo(lay.pt);
   // keep zoom steady: first view uses the zoom you were at (or 14); later schools only pan if off screen
   const ll=L.latLng(c[1],c[0]);
