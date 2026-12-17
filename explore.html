@@ -114,8 +114,8 @@ function draw(){
   const R=['3K','PK','K','GT','MS','HS'], top=s=>Math.max(...s.levels.map(l=>R.indexOf(l)));
   const fs=NS.data.schools.features.filter(f=>lv==='ALL'||f.properties.levels.includes(lv)).sort((a,b)=>top(a.properties)-top(b.properties));
   fs.forEach(f=>{const s=f.properties,c=f.geometry.coordinates, small=lv==='ALL'&&top(s)<2;
-    L.circleMarker([c[1],c[0]],{pane:'pts',radius:small?2.2:(lv==='3K'||lv==='PK')?3:4.5,color:P.bg,weight:1,fillColor:colorFor(s),fillOpacity:1})
-     .bindTooltip(NS.esc(s.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);showSchool(f)}).addTo(L_.pts)});
+    NS.tip(L.circleMarker([c[1],c[0]],{pane:'pts',radius:small?2.2:(lv==='3K'||lv==='PK')?3:4.5,color:P.bg,weight:1,fillColor:colorFor(s),fillOpacity:1}),
+     NS.esc(s.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e);showSchool(f)}).addTo(L_.pts)});
   const lg=$('legend'); lg.hidden=false;
   if(by==='level') lg.innerHTML='<b>Level</b>'+['3K','K','MS','HS'].map(l=>`<div class="k"><span class="sw" style="background:${NS.levelColor(P,l)};border-radius:50%"></span>${l==='3K'?'3-K / Pre-K':NS.LEVELS[l].label}</div>`).join('');
   else lg.innerHTML=`<b>${by==='top'?'Top priority goes to':'Widest group admitted'}</b>`+['zone','district','borough','city'].map(t=>`<div class="k">${NS.reachBadge(t,{zone:'Zone residents',district:'District',borough:'Borough',city:'Anyone in NYC'}[t])}</div>`).join('');

@@ -172,8 +172,7 @@ function drawZoned(){
   layers.pts&&layers.pts.clearLayers(); layers.zone.clearLayers(); ctx.zones.es.forEach(z=>layers.zone.addData(z));
   const lc={es:'K',ms:'MS',hs:'HS'};
   ['es','ms','hs'].forEach(k=>(ctx.zoned[k]||[]).forEach(d=>{const f=NS.byDbn[d]; if(!f) return; const c=f.geometry.coordinates;
-    L.circleMarker([c[1],c[0]],{pane:'pts',radius:8,color:P.bg,weight:2,fillColor:NS.levelColor(P,lc[k]),fillOpacity:1})
-     .bindTooltip(NS.esc(f.properties.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e); location.href='school.html#'+d}).addTo(layers.pts);}));
+    NS.tip(L.circleMarker([c[1],c[0]],{pane:'pts',radius:8,color:P.bg,weight:2,fillColor:NS.levelColor(P,lc[k]),fillOpacity:1}),NS.esc(f.properties.name),{direction:'top'}).on('click',e=>{L.DomEvent.stop(e); location.href='school.html#'+d}).addTo(layers.pts);}));
   const lg=$('legend'); lg.hidden=false;
   lg.innerHTML='<b>Your zoned schools</b>'+[['K','Elementary'],['MS','Middle'],['HS','High']].map(([l,n])=>`<div class="k"><span class="sw" style="background:${NS.levelColor(P,l)};border-radius:50%"></span>${n}</div>`).join('')+`<div class="k small muted"><span class="sw" style="background:${P['r-zone']};opacity:.35"></span>Elementary zone</div>`; NS.legendKey(lg);
 }
@@ -281,7 +280,7 @@ function drawPoints(by){
     const rad=t==='no'?3:Math.max(...B.rs.map(({r})=>NS.sizeR(r.s,5.5)));
     if(B.rs.some(({r})=>r.ps.some(p=>/G&T/.test(p.method||'')))) L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+4,color:P.ink,weight:2,fill:false,interactive:false}).addTo(layers.pts);
     const tip=B.rs.map(({r,t})=>`${NS.esc(r.s.name)} · ${NS.TIERS[t].short}${NS.statLine(r.s)?'<br><span style="opacity:.8">'+NS.statLine(r.s)+'</span>':''}`).join('<br>')+(many?'<br><i>Shared building · click to choose</i>':'');
-    const m=L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+(many&&t!=='no'?1.5:0),color:t==='no'?col.no:P.bg,weight:many?3:1.5,fillColor:col[t],fillOpacity:t==='no'?0:1}).bindTooltip(tip,{direction:'top'});
+    const m=NS.tip(L.circleMarker([c[1],c[0]],{pane:'pts',radius:rad+(many&&t!=='no'?1.5:0),color:t==='no'?col.no:P.bg,weight:many?3:1.5,fillColor:col[t],fillOpacity:t==='no'?0:1}),tip,{direction:'top'});
     const pop=many&&(`<b>${B.rs.length} schools in this building</b><ul class="bpop">${B.rs.map(({r,t})=>`<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}</li>`).join('')}</ul>`);
     m.on('click',e=>{L.DomEvent.stop(e);
       if(NS.isPhone()){ m.closeTooltip(); NS.sheet(`<h3>${many?B.rs.length+' schools in this building':'School'}</h3><ul>${B.rs.map(({r,t})=>{const x=r.best.st;return `<li><a href="school.html#${r.s.dbn}">${NS.esc(r.s.name)}</a> ${NS.reachBadge(t,NS.TIERS[t].short)}${x.order&&x.of?`<span class="small muted">Group ${x.order} of ${x.of}</span>`:''}${NS.statLine(r.s)?`<span class="small muted" style="flex-basis:100%">${NS.statLine(r.s)}</span>`:''}</li>`}).join('')}</ul>`); return; }
